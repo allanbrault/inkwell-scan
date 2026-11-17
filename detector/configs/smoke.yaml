@@ -1,0 +1,35 @@
+# Smoke test: does this machine run the whole pipeline end to end?
+# ~3 minutes on a laptop. The model it trains is worthless -- the point is that
+# render -> prepare -> train -> export -> eval all work and dist/smoke/ appears.
+#
+#   bun run pipeline configs/smoke.yaml
+run: smoke
+seed: 7
+
+render:
+  count: 60
+  gallery: 8
+  pool: 40
+
+real:
+  oversample: 2
+
+train:
+  task: pose
+  imgsz: 320
+  epochs: 1
+  batch: 4
+  device: cpu           # deliberately CPU: a smoke test must not fight a real
+  workers: 2            # training run for the GPU.
+
+export:
+  onnx: true
+  litert: true          # model.tflite, the file a LiteRT.js engine loads
+  half: false           # fp16 ONNX on CPU is not worth the retry loop here
+  imgsz: 640            # exported at the size a browser engine runs (the head is
+                        # [1, 17, 8400] at 640), though it trained at 320
+
+eval:
+  imgsz: [320]
+  conf: 0.25
+  sheet_max_per_set: 2

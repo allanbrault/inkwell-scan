@@ -1,0 +1,30 @@
+{
+  "name": "inkwell-scan",
+  "private": true,
+  "description": "Trading card scanning, end to end: fetch a game's cards, train a card detector and a per-game recognizer, and run them in the browser.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allanbrault/inkwell-scan.git"
+  },
+  "workspaces": [
+    "cards",
+    "demo",
+    "detector",
+    "engine",
+    "vendor/*",
+    "lorcana",
+    "recognition",
+    "recognizer"
+  ],
+  "scripts": {
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun run --filter '*' test",
+    "catalogs": "bun cards/src/cli.ts",
+    "demo": "bun run --cwd demo dev",
+    "demo:build": "bun run --cwd demo build",
+    "lorcana": "bun lorcana/src/cli.ts",
+    "models": "bun demo/scripts/models.ts",
+    "recognition": "bun recognition/src/cli.ts"
+  }
+}

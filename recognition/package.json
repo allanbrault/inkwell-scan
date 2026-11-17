@@ -1,0 +1,41 @@
+{
+  "name": "@inkwell/card-recognition",
+  "version": "0.1.0",
+  "private": true,
+  "description": "List every printing of a card game, download its art, and build the perceptual-hash database and card-language templates the scan engine reads.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allanbrault/inkwell-scan.git",
+    "directory": "recognition"
+  },
+  "type": "module",
+  "bin": {
+    "recognition": "./src/cli.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./paths": "./src/paths.ts",
+    "./registry": "./src/registry.ts",
+    "./download": "./src/download.ts",
+    "./hash": "./src/hash.ts",
+    "./prints/*": "./src/prints/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@inkwell/game-catalogs": "workspace:*",
+    "@inkwell/lorcana-toolkit": "workspace:*",
+    "@inkwell/scan-core": "workspace:*",
+    "commander": "^14.0.2",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "canvas": "^3.2.3",
+    "@types/bun": "^1.3.14",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+out/
+dist/
+__pycache__/
+# recog/: the recognizer's venv and everything it generates (indexes, renders,
+# runs, banks, exported models). The work dir alone runs to tens of GB for MTG.
+recog/.venv/
+recog/work/

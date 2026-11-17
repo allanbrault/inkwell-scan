@@ -1,0 +1,29 @@
+# Without this the build context is the whole working tree -- train/.venv alone
+# is 3 GB, data/ is tens of GB after a real run, and every one of those bytes
+# is uploaded to the daemon before the first instruction executes.
+#
+# Everything listed here is either rebuilt inside the image (node_modules,
+# train/.venv), mounted at run time (assets, data, runs, dist -- see
+# docker-compose.yml), or has no business in an image at all.
+.git
+.gitignore
+
+node_modules
+datagen/render/dist
+demo
+
+# bind-mounted by docker-compose.yml, not baked in
+assets
+data
+runs
+dist
+
+# rebuilt in the image against the container's own python
+train/.venv
+train/weights
+train/onnx2tf-calibration
+**/__pycache__
+**/*.pyc
+
+.DS_Store
+*.log

@@ -1,0 +1,55 @@
+{
+  "_README": "Manual card data overrides for cards with incorrect API information. Only specify fields that need to be overridden. Format matches cards_all.json structure.",
+  "_STRUCTURE": {
+    "cardId": {
+      "cost": 5,
+      "strength": 3,
+      "colors": ["amber", "steel"],
+      "abilities": ["Ward", "Challenger +2"],
+      "translations": {
+        "en": {
+          "name": "Override English name",
+          "title": "Override English title",
+          "rules_text": "Override English rules text",
+          "flavor_text": "Override English flavor text"
+        },
+        "fr": {
+          "name": "Override French name",
+          "title": "Override French title",
+          "rules_text": "Override French rules text",
+          "flavor_text": "Override French flavor text"
+        }
+      }
+    }
+  },
+  "1-C1-4": {
+    "variants": [
+      "regular",
+      "tempest"
+    ]
+  },
+  "1-C1-8": {
+    "variants": [
+      "regular",
+      "tempest"
+    ]
+  },
+  "6-C1-9": {
+    "variants": [
+      "regular",
+      "tempest"
+    ]
+  },
+  "2-C1-3": {
+    "variants": [
+      "regular",
+      "tempest"
+    ]
+  },
+  "1-C1-10": {
+    "variants": [
+      "regular",
+      "tempest"
+    ]
+  }
+}

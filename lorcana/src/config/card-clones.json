@@ -1,0 +1,77 @@
+{
+  "_README": "Card cloning system for creating alternate versions of existing cards with minimal configuration",
+  "_DESCRIPTION": "Clone existing cards and override only the fields that differ (identifier, variants, rarity, images)",
+  "_STRUCTURE": {
+    "cloneFrom": "source-card-id (e.g., '1-15')",
+    "identifier": "card_identifier in API format (e.g., '15/P2 EN 1')",
+    "variants": ["array", "of", "variant", "names"],
+    "rarity": "rarity_override (e.g., 'special')",
+    "images": {
+      "en": "image_url_or_null_for_manual",
+      "fr": "image_url_or_null_for_manual_or_@language_for_fallback",
+      "de": "image_url_or_null_for_manual_or_@language_for_fallback",
+      "it": "image_url_or_null_for_manual_or_@language_for_fallback"
+    }
+  },
+  "_NOTES": [
+    "All other card data (name, cost, abilities, etc.) is inherited from the source card",
+    "Card ID and sort_number are auto-generated from the identifier",
+    "Image URLs will be downloaded automatically, null values require manual image placement",
+    "Use @language syntax (e.g. '@en') to fallback to another language's image path",
+    "Expected manual image paths will be logged during download-images command"
+  ],
+  "_EXAMPLES": [
+    {
+      "_comment": "Promo version with manual images",
+      "cloneFrom": "1-15",
+      "identifier": "15/P2 EN 1",
+      "variants": ["regular"],
+      "rarity": "special",
+      "images": {
+        "en": null,
+        "fr": null,
+        "de": null,
+        "it": null
+      }
+    },
+    {
+      "_comment": "Future set card with downloadable image and fallback to English for other languages",
+      "cloneFrom": "3-100",
+      "identifier": "25/9 EN 3",
+      "variants": ["regular", "silver"],
+      "rarity": "rare",
+      "images": {
+        "en": "https://api.lorcana.com/preview/set9-card25.jpg",
+        "fr": "@en",
+        "de": "@en",
+        "it": "@en"
+      }
+    }
+  ],
+  "clones": [
+    {
+      "cloneFrom": "1-115",
+      "identifier": "5/C1 EN 1",
+      "variants": ["gold"],
+      "rarity": "special",
+      "images": {
+        "en": null,
+        "fr": "@en",
+        "de": "@en",
+        "it": "@en"
+      }
+    },
+    {
+      "cloneFrom": "1-12",
+      "identifier": "15/P2 EN 1",
+      "variants": ["regular"],
+      "rarity": "special",
+      "images": {
+        "en": null,
+        "fr": "@en",
+        "de": "@en",
+        "it": "@en"
+      }
+    }
+  ]
+}

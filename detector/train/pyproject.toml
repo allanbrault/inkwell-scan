@@ -1,0 +1,57 @@
+[project]
+name = "card-detector-train"
+version = "1.0.0"
+description = "Training + evaluation harness for the trading-card detector (YOLO26 pose/seg)"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "ultralytics>=8.4.0",
+    "torch>=2.6",
+    # torchvision must match the installed torch exactly -- it links against
+    # torch's C++ ABI, and a mismatched pair fails at import with
+    # "operator torchvision::nms does not exist", which surfaces as a training
+    # crash rather than an install error. The tfjs extra caps torch (tensorflow
+    # pins numpy/protobuf), so an unpinned torchvision resolves to a newer one
+    # than that torch and breaks `train.sh`. Cap it with torch.
+    "torchvision<0.29",
+    "opencv-python-headless>=4.10",
+    "onnx>=1.17",
+    "onnxslim",
+    "onnxruntime",
+    "numpy",
+    "pillow",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+coreml = ["coremltools>=8.0"]
+# LiteRT export (model.tflite, what a LiteRT.js browser engine loads):
+# train/export_litert.py, the pipeline's `litert` stage. `bun run setup`
+# installs it by default; it is an extra because ultralytics only supports this
+# export on macOS and Linux x86-64, and a box that cannot install it should
+# still be able to train.
+litert = ["litert-torch>=0.9.0", "ai-edge-litert>=2.1.4"]
+# TFJS export, for older TensorFlow.js browser scanners. Ultralytics routes
+# .pt -> ONNX -> onnx2tf -> TF SavedModel -> tensorflowjs_converter, so the whole
+# TensorFlow stack comes along; it is an extra precisely because a training or
+# eval run never needs it.
+tfjs = [
+    "tensorflow>=2.18",
+    "tensorflowjs>=4.22",
+    "onnx2tf>=1.26",
+    "onnx-graphsurgeon",
+    "sng4onnx",
+    "ai-edge-litert",
+    # Two pins the stack needs and does not declare correctly itself:
+    #  * tensorflowjs's converter imports tensorflow_decision_forests
+    #    unconditionally (only needed for TFDF models, irrelevant to a YOLO
+    #    graph). ydf 0.16's generated protobuf code wants a runtime >= 6.31,
+    #    while tensorflow pins protobuf < 6, so the import dies. 0.9.0 is
+    #    built against the 5.x runtime tensorflow actually installs.
+    #  * tensorflow_hub imports pkg_resources, which setuptools removed in 81
+    #    and python 3.12 no longer bundles.
+    "ydf==0.9.0",
+    "setuptools<81",
+]
+
+[tool.uv]
+package = false

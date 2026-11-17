@@ -1,0 +1,17 @@
+{
+  "generator": "built-in image_gen",
+  "assets": [
+    {
+      "file": "oak.webp",
+      "prompt": "Use case: photorealistic-natural\nAsset type: seamless square albedo texture for a tabletop 3D surface beneath physical playing cards.\nPrimary request: photorealistic light-to-medium natural oak wood texture, overhead orthographic, physical field about 80 cm wide.\nMaterials/textures: continuous fine longitudinal grain and subtle natural pores; restrained natural color variation.\nComposition/framing: square, texture fills the entire image, seamlessly tileable on all edges.\nLighting: uniform flat diffuse albedo, no baked lighting, no shadows or lighting gradient.\nConstraints: no plank grooves, seams, objects, cards, perspective, table edges, text, logos or watermark."
+    },
+    {
+      "file": "fabric.webp",
+      "prompt": "Use case: photorealistic-natural\nAsset type: seamless square albedo texture for a neoprene playmat 3D surface beneath physical playing cards.\nPrimary request: photorealistic very dark navy charcoal neoprene woven fabric, fine dense polyester weave over rubber, subtly worn.\nComposition/framing: square overhead orthographic, texture fills the entire image, seamlessly tileable on all edges.\nLighting: uniform flat diffuse albedo, no baked shadows, highlights or lighting gradient.\nConstraints: no shapes, logos, objects, cards, seams, borders, perspective, text or watermark."
+    },
+    {
+      "file": "coast.webp",
+      "prompt": "Use case: illustration-story\nAsset type: flat print artwork for an actual TCG playmat, applied to a 3D surface beneath physical playing cards.\nPrimary request: restrained professional detailed original fantasy landscape: blue rocky coast and distant mountains, teal and muted gold accents, painterly art with a cohesive scenic composition.\nComposition/framing: wide 3:2 landscape aspect ratio, full bleed artwork only.\nConstraints: no cards, text, borders, UI, logos, watermark, objects sitting on top, or perspective depiction of a mat. This is the actual flat illustration printed on the mat, not a photograph or mockup of a mat."
+    }
+  ]
+}

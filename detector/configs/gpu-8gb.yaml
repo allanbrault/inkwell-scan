@@ -1,0 +1,59 @@
+# One 8 GB NVIDIA card (an Ampere-class consumer GPU). The smallest card that
+# turns this project from a demo into a model: it is roughly 8-10x an M3 Pro's
+# MPS at the same batch, so the ~19 epochs an Apple-silicon night buys become a
+# schedule that converges.
+#
+#   bun run doctor                                # torch must say cuda, not cpu
+#   bun run cards --per-game 1500                 # ~10k card artworks, ~1 GB
+#   bun run pipeline configs/gpu-8gb.yaml
+#
+# Expect roughly: 60-90 min to render, then ~45-70 s/epoch at 25k images, so
+# ~5-8 h for the 150 epochs below. Start it detached and poll; the pipeline
+# skips any stage whose output already exists, so an interrupted run resumes.
+seed: 2026
+
+render:
+  count: 25000
+  workers: 2            # the renderer and the trainer both want this GPU, but
+                        # they never run at the same time -- the pipeline is
+                        # sequential. 2 is the portable gain (8.5 img/s vs 5.2
+                        # measured on an M3 Pro); 4 gave less than 2 more.
+  page_recycle: 400     # not defaults-by-accident: chromium's GPU process stops
+  browser_recycle: 2000 # handing out WebGL contexts at a moving threshold and a
+                        # renderer whose context died draws SOLID BLACK frames,
+                        # which a naive pipeline labels as true negatives. See
+                        # "when a render dies" in the README.
+  gallery: 48
+  pool: 400
+
+real:
+  oversample: 6
+
+train:
+  task: pose            # NOT `both`. Measured 2026-09-10: given a PERFECT mask,
+                        # an OpenCV rectification chain identifies 42.2% of
+                        # cards against 72.0% for a four-corner quad, so a seg
+                        # head cannot win this task however good its F1 looks.
+  imgsz: 640
+  epochs: 150
+  time_hours: null      # deliberately unset. `time=` makes ultralytics stop
+                        # mid-schedule: a 3.2 h time-boxed run ended at 19
+                        # epochs with a cosine LR that never decayed.
+  batch: 16             # ~5-6 GB at 640 for yolo26n with AMP, which is what
+                        # 8 GB has room for. On `CUDA out of memory`, drop to 8
+                        # before you drop imgsz: epochs are the binding
+                        # constraint here, and 960 scored no better than 640.
+  device: cuda
+  workers: 8            # DataLoader workers, not GPUs. Match your core count,
+                        # not your VRAM.
+  extra: 'patience=30 cache=False'
+
+export:
+  onnx: true
+  litert: true          # model.tflite, for a LiteRT.js browser engine
+  half: true
+
+eval:
+  imgsz: [640]
+  conf: 0.25            # the report sweeps .25-.70 and names the F1-best anyway
+  sheet_max_per_set: 8

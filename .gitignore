@@ -1,0 +1,15 @@
+node_modules/
+# Fetched, vendored or trained locally, never committed (see README).
+engine/assets/
+# Catalogs, print lists, card art and hash databases (cards/, recognition/).
+data/
+*.tsbuildinfo
+.DS_Store
+# Lorcana's images and thumbnails (bun run lorcana images), never committed.
+/public/
+# Local settings: environment files (an .env.example stays committed) and the
+# drives cards/ and recognition/ prefer for large downloads.
+.env
+.env.*
+!.env.example
+cards/external-drives.json

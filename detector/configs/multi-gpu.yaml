@@ -1,0 +1,75 @@
+# Two 32 GB NVIDIA GPUs over DDP. The most model this pipeline can currently
+# buy: 50k renders, 300 epochs at batch 128, in roughly one night.
+#
+#   bun run doctor                                # MUST say cuda and name both cards
+#   bun run cards --per-game 3000                 # ~20k card artworks, ~2 GB
+#   bun run pipeline configs/multi-gpu.yaml
+#
+# BEFORE THE FIRST RUN on a Blackwell (sm_120) card, check torch actually
+# supports it. sm_120 needs a torch built against CUDA 12.8 or newer; an older
+# wheel installs fine, finds the cards, and then fails at the first kernel with
+# "no kernel image is available for execution on the device". `bun run doctor`
+# prints the torch and CUDA versions; if the pair is too old:
+#
+#   VIRTUAL_ENV=train/.venv uv pip install --force-reinstall \
+#     --index-url https://download.pytorch.org/whl/cu128 torch torchvision
+#
+# DDP, not data parallel: ultralytics spawns one process per GPU on its own when
+# `device` names more than one, and `batch` below is the TOTAL across both cards
+# (64 per GPU), not the per-GPU figure.
+seed: 2026
+
+render:
+  count: 50000          # ~10 GB of renders. Rendering is portable and is the
+                        # one stage a GPU does not accelerate much -- render it
+                        # wherever is convenient and rsync data/renders/multi-gpu
+                        # to the server; the pipeline skips a stage whose output
+                        # already exists.
+  workers: 4
+  page_recycle: 400     # not defaults-by-accident: chromium's GPU process stops
+  browser_recycle: 2000 # handing out WebGL contexts at a moving threshold and a
+                        # renderer whose context died draws SOLID BLACK frames,
+                        # which a naive pipeline labels as true negatives. A 50k
+                        # render without these collapses. See the README.
+  gallery: 64
+  pool: 600
+
+real:
+  oversample: 8         # a few hundred hand-labelled real cards against 50k
+                        # renders: at 8 copies the real frames are still under
+                        # 3% of the set, and they are the only frames scored.
+
+train:
+  task: pose            # NOT `both`, even with the headroom to afford it.
+                        # Measured 2026-09-10: given a PERFECT mask an OpenCV
+                        # rectification chain identifies 42.2% of cards against
+                        # 72.0% for a four-corner quad. A seg head cannot win
+                        # this task; set `both` only to re-measure that ceiling.
+  model: null           # null = yolo26n-pose.pt. 150 epochs of `n` still beats
+                        # 20 of `s` -- move to yolo26s-pose.pt only once the
+                        # nano model plateaus, and change one thing at a time.
+  imgsz: 640            # 960 is the experiment to run SECOND: measured at 2.25x
+                        # the cost per epoch for F1 0.860 vs 0.863 and flat
+                        # identification (39.4% -> 39.3%). With two big cards it
+                        # is affordable; it is still not the first lever.
+  epochs: 300
+  time_hours: null      # deliberately unset -- see configs/gpu-8gb.yaml.
+  batch: 128            # TOTAL across both GPUs (64 each, ~20 GB of 32). Raise
+                        # to 192 if nvidia-smi shows headroom; scale lr0 with it
+                        # via `extra` if you go much past this.
+  device: '0,1'         # quoted on purpose: bare 0,1 is not a YAML string.
+  workers: 16           # DataLoader workers, not GPUs.
+  extra: 'patience=50 cache=ram'   # 50k images of 640 jpeg in RAM is ~30 GB.
+                                   # Drop to cache=False if the box has less.
+
+export:
+  onnx: true
+  litert: true          # model.tflite, for a LiteRT.js browser engine
+  half: true
+
+eval:
+  imgsz: [640, 960]     # the trained size plus one, to see whether the extra
+                        # resolution buys anything on THIS model before you
+                        # spend a night training at it.
+  conf: 0.25
+  sheet_max_per_set: 8

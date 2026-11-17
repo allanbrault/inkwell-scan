@@ -1,0 +1,17 @@
+{
+  "name": "@inkwell/card-data",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Card types and the card-language vocabulary the engine uses.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allanbrault/inkwell-scan.git",
+    "directory": "vendor/card-data"
+  },
+  "type": "module",
+  "exports": {
+    "./types": "./src/types.ts",
+    "./languages": "./src/languages.ts"
+  }
+}

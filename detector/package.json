@@ -1,0 +1,45 @@
+{
+  "name": "@inkwell/detector",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Train a trading-card detector (Ultralytics YOLO26 pose/seg) on synthetic three.js renders and export the model.tflite the engine loads.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allanbrault/inkwell-scan.git",
+    "directory": "detector"
+  },
+  "scripts": {
+    "setup": "bun scripts/setup.ts",
+    "doctor": "bun scripts/doctor.ts",
+    "cards": "bun datagen/fetch-cards.ts",
+    "build:page": "bun datagen/render/build.ts",
+    "render": "bun datagen/render/build.ts && bun datagen/render/src/cli.ts",
+    "dataset": "bun scripts/py.ts prepare_dataset.py",
+    "train": "bash train/train.sh",
+    "export": "bash train/export.sh",
+    "export:litert": "bun scripts/py.ts export_litert.py",
+    "eval": "bun scripts/py.ts eval_real.py",
+    "sheets": "bun scripts/py.ts predict_sheet.py",
+    "seed-labels": "bun scripts/py.ts predict_json.py",
+    "split": "bun scripts/py.ts real_split.py",
+    "bench": "bash train/bench.sh",
+    "pipeline": "bun pipeline/run.ts",
+    "label": "bun datagen/label/server.ts",
+    "frames": "bash datagen/extract-frames.sh",
+    "test:render": "bun datagen/render/build.ts && bun datagen/render/test-gl-health.ts",
+    "bench:lab": "bun datagen/render/build.ts && bun bench/server.ts",
+    "bench:render": "bun datagen/render/build.ts && bun bench/render.ts",
+    "bench:run": "bun bench/score/run_engine.ts",
+    "bench:score": "bun bench/score/score.ts",
+    "bench:freeze": "bun bench/freeze.ts",
+    "bench:backgrounds": "bun bench/backgrounds.ts",
+    "test:unit": "python3 -m unittest discover -s train -p 'test_*.py'",
+    "check": "bun datagen/render/build.ts && for c in configs/*.yaml; do bun pipeline/run.ts \"$c\" --dry-run > /dev/null || exit 1; done"
+  },
+  "dependencies": {
+    "playwright-core": "1.63.0",
+    "three": "0.186.0"
+  }
+}

@@ -1,0 +1,33 @@
+# An overnight Apple-silicon run: ~8 h of MPS training, time-boxed so the LR
+# schedule finishes whatever the epoch count would have been. Also the config
+# to copy for a plain CPU box: set `train.device: cpu` and expect ~50x slower.
+#
+#   bun run render --count 25000 --out data/renders/night   # or let the pipeline do it
+#   bun run pipeline configs/apple-silicon.yaml
+run: night
+seed: 2026
+
+render:
+  count: 25000          # ~85 min at 5 img/s on an M3 Pro
+  gallery: 48
+
+real:
+  oversample: 6
+
+train:
+  task: pose
+  imgsz: 640
+  epochs: 200           # upper bound; time_hours governs
+  time_hours: 8
+  batch: 16
+  device: auto          # mps here
+  workers: 4
+
+export:
+  onnx: true
+  litert: true          # model.tflite, for a LiteRT.js browser engine
+  coreml: true          # needs: bun run setup --extras coreml
+
+eval:
+  imgsz: [640, 960]
+  conf: 0.25

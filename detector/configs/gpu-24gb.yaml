@@ -1,0 +1,64 @@
+# The real thing, on one 24 GB NVIDIA GPU.
+#
+#   docker compose run --rm card-detector bun run pipeline configs/gpu-24gb.yaml
+#
+# WHY A GPU, precisely: a 3.2 h time box on an M3 Pro's MPS bought 19 epochs at
+# 607 s/epoch, and the losses were still falling when it stopped. Every model
+# measured that way was a 19-epoch model. That -- not data volume, not model
+# capacity -- is the binding constraint, which is why 10k renders at 960 scored
+# no better than 640 (F1 0.860 vs 0.863). One CUDA card runs ~10x that
+# throughput, so the schedule below is the first one that actually converges.
+#
+# WHAT TO JUDGE IT ON: not detection F1. Measured 2026-09-10 by feeding
+# ground-truth geometry to an OpenCV rectify + recognize chain over 150 frames:
+# a perfect four-corner quad identifies 72.0% of cards, a perfect seg mask
+# identifies 42.2%, and a 19-epoch pose model's own quads manage 41.8%. So
+#   * the head that wins on F1 (seg, 0.869) loses the actual task, and
+#   * closing the model's corner error is worth ~30 points of identification.
+# Read `corner px mean` / `corner % mean` in dist/gpu-24gb/metrics.md as the
+# headline number, and F1 second.
+seed: 42
+
+render:
+  count: 50000
+  workers: 4            # 9.6 img/s at 4 on an M3 Pro vs 5.2 at 1. In-container
+                        # Chromium falls back to SwiftShader, which is slower
+                        # still -- prefer rendering on a workstation and copying
+                        # data/renders/gpu-24gb over (~2.1 GB per 10k, so ~10 GB
+                        # here). The pipeline skips a stage whose output exists.
+  page_recycle: 400     # not defaults-by-accident: the renderer loses WebGL
+  browser_recycle: 2000 # contexts at a moving threshold and used to write black
+                        # frames as negatives. See "when a render dies" in the
+                        # README; a 50k run without these collapses.
+  gallery: 64
+  pool: 500
+
+real:
+  oversample: 8
+
+train:
+  task: pose            # NOT `both`. A seg head caps at 42% identification even
+                        # given a perfect mask, so the second half of the GPU
+                        # night would train a head that cannot win. Set `both`
+                        # only to re-measure that ceiling, not to ship from it.
+  imgsz: 640            # 960 is the next experiment, but only once 640 has
+                        # actually converged -- at 2.25x the cost per epoch it
+                        # would just buy fewer epochs, which is the thing that
+                        # is already short.
+  epochs: 150
+  time_hours: null      # deliberately unset: `time=` makes ultralytics stop
+                        # mid-schedule, with a cosine LR that never decayed.
+  batch: 64             # 24 GB card; halve it for 12 GB
+  device: cuda
+  workers: 8
+  extra: 'patience=30 cache=False'
+
+export:
+  onnx: true
+  litert: true          # model.tflite, for a LiteRT.js browser engine
+  half: true
+
+eval:
+  imgsz: [640, 960]
+  conf: 0.25            # the report sweeps .25-.70 and names the F1-best
+  sheet_max_per_set: 8

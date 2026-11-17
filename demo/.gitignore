@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# Models, banks, hash databases, catalogs, videos and the LiteRT.js copy: local only (see README).
+public/

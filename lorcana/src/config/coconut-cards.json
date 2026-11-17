@@ -1,0 +1,173 @@
+{
+  "_comment": [
+    "Curated data for [Format Coconut] Beta cards.",
+    "",
+    "The Ravensburger catalog exposes coconut cards under the top-level `coconut_cards`",
+    "key, but ONLY as name + subtitle + three image URLs. Everything a deckbuilder needs",
+    "(rules text, ink colour, which Lorcana card the coconut card is associated with) is",
+    "printed on the card face only, so it is transcribed here and merged at build time by",
+    "`processCoconutCards()` in commands/build-cards.ts.",
+    "",
+    "Keys are the 3-digit card number that prefixes every coconut image filename",
+    "(e.g. `002_2f4470f5….jpg` -> `002`).",
+    "",
+    "`rules_text` holds ONLY the printed ability text. The '(You can have up to 4 copies",
+    "of X in your deck.)' reminder is not stored — it is derived from `associated_card`",
+    "plus `max_copies_of_associated` so it stays correct/localizable per consumer.",
+    "",
+    "`colors` is NOT stored: it is derived from the associated Lorcana card at build time",
+    "(verified identical for all 18 beta cards). `extra_playset_cards` lists card names a",
+    "coconut card grants an additional 4-copy allowance to (Nick Wilde -> Pawpsicle).",
+    "",
+    "Rules text uses the same glyph tokens as cards_all.json:",
+    "  {I} ink   {S} strength   {W} willpower   {L} lore   {E} exert"
+  ],
+  "cards": {
+    "001": {
+      "associated_card": "Scar - Finally King",
+      "author": "Kenneth Anderson",
+      "rules_text": "During your turn, you pay 1 {I} less for the first Ally character you play."
+    },
+    "002": {
+      "associated_card": "Ariel - Spectacular Singer",
+      "author": "Alice Pisoni",
+      "rules_text": "Whenever a Princess character of yours sings a song, gain lore equal to her {L}."
+    },
+    "003": {
+      "associated_card": "Winnie the Pooh - Hunny Wizard",
+      "author": "John Loren",
+      "rules_text": "Whenever you play a character without an ability, you may pay 1 {I} to draw a card."
+    },
+    "004": {
+      "associated_card": "Stitch - Rock Star",
+      "author": "Simangaliso Sibaya",
+      "rules_text": "Once during your turn, you may play a character with cost 2 or less for free. If that character was named Lilo or Stitch, chosen character gets +1 {L} this turn."
+    },
+    "005": {
+      "associated_card": "Ursula - Deceiver of All",
+      "author": "Matthew Robert Davies",
+      "rules_text": "Your characters count as having +1 cost for singing songs. Your characters named Ursula count as having +2 cost instead."
+    },
+    "006": {
+      "associated_card": "Mickey Mouse - Brave Little Tailor",
+      "author": "Nicholas Kole",
+      "rules_text": "Mickey Mouse character cards in your hand, deck, and discard gain Shift 2 {I}."
+    },
+    "007": {
+      "associated_card": "Mufasa - Ruler of Pride Rock",
+      "author": "Jeanne Plounevez",
+      "rules_text": "Once during your turn, you may pay 5 {I} to put the top 2 cards of your deck into your inkwell facedown and exerted."
+    },
+    "008": {
+      "associated_card": "Nick Wilde - Wily Fox",
+      "author": "Brian Weisz",
+      "extra_playset_cards": ["Pawpsicle"],
+      "rules_text": "You can have up to 4 copies of an item card named Pawpsicle in your deck.\n\nOnce during your turn, you may banish 4 of your items. If you do, gain 4 lore."
+    },
+    "009": {
+      "associated_card": "Snow White - Merry as the Morning",
+      "author": "Juan Diego León",
+      "rules_text": "Once per game during your turn, you may reveal your hand. If you have a Snow White and 7 or more Seven Dwarfs character cards with different names among the cards in your hand, in your discard, and in play, this [Coconut] gains \"Your characters get +2 {L}.\""
+    },
+    "010": {
+      "associated_card": "Donald Duck - Fred Honeywell",
+      "author": "Federico Maria Cugliari",
+      "rules_text": "You pay 1 {I} less to use Boost abilities and to play characters or locations with Boost."
+    },
+    "011": {
+      "associated_card": "Mr. Incredible - Super Strong",
+      "author": "Hyuna Lee",
+      "rules_text": "Whenever you play a Super character, they gain Rush this turn and you may exert chosen opposing character with less {S} than them."
+    },
+    "012": {
+      "associated_card": "Moana - Curious Explorer",
+      "author": "Rizal Badar",
+      "rules_text": "During your turn, if you have a Moana, Heihei, or Pua character in play, you may ink an additional card."
+    },
+    "013": {
+      "associated_card": "John Silver - Greedy Treasure Seeker",
+      "author": "Gaku Kumatori",
+      "rules_text": "Each of your locations gains Resist +1 for each character there."
+    },
+    "014": {
+      "associated_card": "Robin Hood - Sneaky Sleuth",
+      "author": "Nicholas Kole",
+      "rules_text": "At the start of your first turn, you may play an item card named Robin's Bow from your collection for free.\n\nWhenever you play a character named Robin Hood, deal 1 damage to chosen opposing character or location."
+    },
+    "015": {
+      "associated_card": "Tinker Bell - Giant Fairy",
+      "author": "Cookie",
+      "rules_text": "Whenever one of your other abilities or actions deals damage to an opposing character, deal 1 damage to that character."
+    },
+    "016": {
+      "associated_card": "Sisu - Emboldened Warrior",
+      "author": "LadyShalirin",
+      "rules_text": "All characters with more {S} than each opposing character can quest the turn they're played."
+    },
+    "017": {
+      "associated_card": "Pocahontas - Peacekeeper",
+      "author": "Alice Pisoni",
+      "rules_text": "Once during your turn, you may choose a character. Until the start of your next turn, they get +1 {L} and can't challenge and must quest if able."
+    },
+    "018": {
+      "associated_card": "Dumbo - Ninth Wonder of the Universe",
+      "author": "Mariana Moreno",
+      "rules_text": "You may use the {E} abilities of your characters the turn they're played."
+    },
+    "019": {
+      "associated_card": "Woody & Buzz Lightyear - Best Buddies",
+      "author": "Marcel Berg",
+      "rules_text": "Once during your turn, you may pay 1 {I} less for the next Toy character you play this turn. If you do and you have a character named Woody and a character named Buzz Lightyear in play, draw a card."
+    },
+    "020": {
+      "associated_card": "Belle & Beast - Certain as the Sun",
+      "author": "Ian MacDonald",
+      "rules_text": "Whenever one of your characters with cost 5 or more readies, draw a card."
+    },
+    "021": {
+      "associated_card": "Peter Pan & Tinker Bell - Fast Friends",
+      "author": "Alice Pisoni",
+      "rules_text": "Once during your turn, you may give chosen character Evasive until the start of your next turn. If they already had Evasive, they get +1 {L} until the start of your next turn."
+    },
+    "022": {
+      "associated_card": "The Madrigal Family - Every Generation",
+      "author": "LadyShalirin",
+      "rules_text": "During your turn, whenever you remove 1 or more damage from one of your characters, you may ready them. If you do, they can't quest or challenge for the rest of this turn."
+    },
+    "023": {
+      "associated_card": "Aladdin & Genie - Mischievous Pals",
+      "author": "Natalia Trykowska",
+      "rules_text": "Whenever you draw a card during your turn, if it's the third card you drew this turn, gain 2 lore."
+    },
+    "024": {
+      "associated_card": "The Vine - Towering Stalk",
+      "author": "Nicholas Kole",
+      "rules_text": "Once during your turn, for each Floodborn character you have in play, you may pay 1 {I} less for the next Floodborn character you play this turn."
+    },
+    "025": {
+      "associated_card": "Darkwing Duck & Launchpad - St. Canard's Finest",
+      "author": "Carlos Luzzi",
+      "rules_text": "During your turn, whenever an opposing character is banished in a challenge, gain 1 lore. If they were a Villain character, gain 3 lore instead."
+    },
+    "026": {
+      "associated_card": "Pete - Bad Guy",
+      "author": "Hedvig Häggman-Sund",
+      "rules_text": "Whenever you play an action, if it's the second action you played this turn, chosen opposing character gains Reckless and can't challenge your characters or locations until the start of your next turn."
+    },
+    "027": {
+      "associated_card": "The Black Cauldron",
+      "author": "Kaitlin Cuthbertson",
+      "rules_text": "Whenever one of your characters is banished, you may put that card from your discard under one of your items named The Black Cauldron faceup."
+    },
+    "028": {
+      "associated_card": "Merida - Wisp Conjurer",
+      "author": "Javi Salas",
+      "rules_text": "Once during your turn, you may have the next character you play this turn enter play exerted. Whenever a character of yours enters play exerted, you may pay 1 {I} to gain 1 lore."
+    },
+    "029": {
+      "associated_card": "Judy Hopps - Uncovering Clues",
+      "author": "Jennifer Park",
+      "rules_text": "Whenever one of your Detective characters quests, you may pay 2 {I} to put the top card of your deck into your inkwell facedown and exerted."
+    }
+  }
+}

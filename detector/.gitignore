@@ -1,0 +1,27 @@
+node_modules/
+datagen/render/dist/
+
+# inputs: big, third-party, and yours to supply (see assets/README.md).
+# `bun run cards` downloads the art; `bun run frames` cuts the video frames.
+assets/*
+!assets/README.md
+# ...except the surface textures, generated for this project (prompts.json): a
+# benchmark scene's layout depends on whether they exist.
+!assets/surfaces/
+
+# outputs
+data/
+runs/
+dist/
+train/.venv/
+train/weights/
+__pycache__/
+*.pyc
+
+# the benchmark's caches and review notes, and local paths (bench/catalog.ts)
+bench/.cache/
+bench/review/
+.env
+
+.DS_Store
+*.log

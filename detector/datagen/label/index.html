@@ -1,0 +1,109 @@
+<!doctype html><meta charset="utf-8"><title>card label</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#111;color:#ddd;font:12px ui-monospace,monospace;overflow:hidden}
+#wrap{display:flex;height:100%}#cvwrap{flex:1 1 0;min-width:0;position:relative}#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#side{flex:0 0 280px;width:280px;padding:10px;background:#1a1a1a;overflow:auto;border-left:1px solid #333}
+h3{margin:8px 0 4px;font-size:11px;color:#8ab;text-transform:uppercase}
+.k{word-break:break-all;color:#fff}li{cursor:pointer;list-style:none;padding:2px 4px}
+ul{margin:0;padding:0}li.sel{background:#264;color:#fff}
+#toast{position:fixed;left:12px;bottom:12px;background:#2a6;color:#fff;padding:6px 10px;border-radius:4px;opacity:0;transition:opacity .2s}
+kbd{background:#333;padding:0 3px;border-radius:2px}
+#pomo{margin:2px 0 6px}#ptime{font-size:26px;font-weight:600;color:#9d9;letter-spacing:.02em}#pomo.run #ptime{color:#fd6}#pomo.over #ptime{color:#f66}#pomo button{background:#2a2a2a;color:#ddd;border:1px solid #444;border-radius:3px;padding:2px 7px;margin:0 1px;font:inherit;cursor:pointer}#pomo button.on{border-color:#9d9;color:#9d9}#pstat{color:#999;margin-top:4px}
+</style>
+<div id=wrap><div id=cvwrap><canvas id=cv></canvas></div><div id=side>
+<h3>session</h3><div id=pomo><span id=ptime>10:00</span> <button data-m=5>5</button><button data-m=10>10</button><button data-m=25>25</button> <button id=pstart>start</button><button id=preset>reset</button><div id=pstat></div></div>
+<h3>progress</h3><div id=prog></div><h3>frame</h3><div class=k id=key></div><div id=set></div>
+<h3>quads</h3><ul id=list></ul>
+<h3>keys</h3><div><kbd>a</kbd>×4 drops corners (TL,TR,BR,BL) · clicks work too · <kbd>x</kbd> del · <kbd>0</kbd> empty · <kbd>s</kbd> skip · <kbd>Space/Enter</kbd> done+next · <kbd>p</kbd> prev · <kbd>u</kbd> undo · <kbd>z</kbd> loupe · <kbd>f</kbd> fit · wheel zoom · alt/middle drag pan · <kbd>Esc</kbd> cancel</div>
+</div></div><div id=toast></div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let frames=[],idx=0,img=new Image(),cards=[],sel=-1,undo=[],adding=null,drag=null,pan=false,panStart=null;
+let T={s:1,x:0,y:0},mouse={x:0,y:0},dirty=false;
+const toast=(m,c='#2a6')=>{const t=document.getElementById('toast');t.textContent=m;t.style.background=c;t.style.opacity=1;setTimeout(()=>t.style.opacity=0,900)};
+const S=p=>({x:p[0]*T.s+T.x,y:p[1]*T.s+T.y}), I=(x,y)=>[(x-T.x)/T.s,(y-T.y)/T.s];
+function resize(){cv.width=cv.clientWidth*devicePixelRatio;cv.height=cv.clientHeight*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);draw()}
+addEventListener('resize',resize);
+function fit(){const W=cv.clientWidth,H=cv.clientHeight;T.s=Math.min(W/img.width,H/img.height)*0.96;T.x=(W-img.width*T.s)/2;T.y=(H-img.height*T.s)/2;draw()}
+function hitCorner(mx,my){for(let i=0;i<cards.length;i++)for(let j=0;j<4;j++){const p=S(cards[i].corners[j]);if(Math.hypot(p.x-mx,p.y-my)<10)return[i,j]}return null}
+function inPoly(pt,c){let n=false;for(let i=0,j=3;i<4;j=i++){const a=S(c[i]),b=S(c[j]);if((a.y>pt.y)!=(b.y>pt.y)&&pt.x<(b.x-a.x)*(pt.y-a.y)/(b.y-a.y)+a.x)n=!n}return n}
+function hover(){for(let i=cards.length-1;i>=0;i--)if(inPoly(mouse,cards[i].corners))return i;return -1}
+function draw(){const W=cv.clientWidth,H=cv.clientHeight;ctx.clearRect(0,0,W,H);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+ if(img.complete&&img.width)ctx.drawImage(img,T.x,T.y,img.width*T.s,img.height*T.s);
+ const hv=hover();
+ cards.forEach((c,i)=>{const pts=c.corners.map(S);ctx.beginPath();pts.forEach((p,k)=>k?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
+  ctx.fillStyle=i===sel?'rgba(60,200,120,.22)':i===hv?'rgba(255,255,255,.14)':'rgba(80,140,255,.10)';ctx.fill();
+  ctx.lineWidth=i===sel?2.5:1.5;ctx.strokeStyle=i===sel?'#3c8':i===hv?'#fff':'#6af';ctx.stroke();
+  pts.forEach((p,k)=>{ctx.beginPath();ctx.arc(p.x,p.y,4.5,0,7);ctx.fillStyle=k===0?'#fd4':'#fff';ctx.fill();ctx.strokeStyle='#000';ctx.lineWidth=1;ctx.stroke()});
+  ctx.fillStyle='#fd4';ctx.fillText(String(i),pts[0].x+7,pts[0].y-6)});
+ if(adding&&adding.length){ctx.beginPath();const pts=adding.map(S);pts.forEach((p,k)=>k?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.lineTo(mouse.x,mouse.y);ctx.strokeStyle='#fd4';ctx.lineWidth=2;ctx.stroke();pts.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,4,0,7);ctx.fillStyle='#fd4';ctx.fill()})}
+ if(adding)ctx.fillStyle='#fd4',ctx.fillText('adding '+adding.length+'/4 (TL,TR,BR,BL)',12,20);
+ if(loupe&&img.complete&&img.width)drawLoupe();
+}
+// loupe: a magnified circle above the cursor, 3x the current zoom, with a crosshair and the in-progress quad
+let loupe=false;const LR=70,LZ=3;
+function drawLoupe(){const cx=mouse.x,cy=mouse.y-LR-26,z=T.s*LZ,[ix,iy]=I(mouse.x,mouse.y);
+ ctx.save();ctx.beginPath();ctx.arc(cx,cy,LR,0,Math.PI*2);ctx.clip();ctx.fillStyle='#000';ctx.fillRect(cx-LR,cy-LR,2*LR,2*LR);
+ ctx.drawImage(img,cx-ix*z,cy-iy*z,img.width*z,img.height*z);
+ const P=p=>({x:cx+(p[0]-ix)*z,y:cy+(p[1]-iy)*z});
+ cards.forEach(c=>{const pts=c.corners.map(P);ctx.beginPath();pts.forEach((q,k)=>k?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.closePath();ctx.strokeStyle='#6af';ctx.lineWidth=1;ctx.stroke()});
+ if(adding&&adding.length){const pts=adding.map(P);ctx.beginPath();pts.forEach((q,k)=>k?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.lineTo(cx,cy);ctx.strokeStyle='#fd4';ctx.lineWidth=1.5;ctx.stroke();pts.forEach(q=>{ctx.beginPath();ctx.arc(q.x,q.y,3,0,Math.PI*2);ctx.fillStyle='#fd4';ctx.fill()})}
+ ctx.strokeStyle='rgba(255,80,80,.9)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx-LR,cy);ctx.lineTo(cx+LR,cy);ctx.moveTo(cx,cy-LR);ctx.lineTo(cx,cy+LR);ctx.stroke();
+ ctx.restore();ctx.beginPath();ctx.arc(cx,cy,LR,0,Math.PI*2);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();}
+function push(){undo.push(JSON.stringify(cards));if(undo.length>50)undo.shift();dirty=true}
+function sync(){const L=document.getElementById('list');L.innerHTML='';cards.forEach((c,i)=>{const li=document.createElement('li');li.textContent=`#${i} ${c.conf!=null?'conf '+(+c.conf).toFixed(2):'manual'}`;if(i===sel)li.className='sel';li.onclick=()=>{sel=i;sync();draw()};L.appendChild(li)});
+ const done=frames.filter(f=>f.status==='done'||f.status==='empty').length;document.getElementById('prog').textContent=`${done}/${frames.length} labelled · #${idx+1}` + (frames[idx].status?` · ${frames[idx].status}`:'');
+ document.getElementById('key').textContent=frames[idx].key;document.getElementById('set').textContent=frames[idx].key.split('/')[0];draw()}
+async function load(i){idx=Math.max(0,Math.min(frames.length-1,i));const k=frames[idx].key;
+ const r=await(await fetch('/api/frame?key='+encodeURIComponent(k))).json();
+ cards=(r.label?r.label.cards:(r.pred?r.pred.cards:[])||[]).map(c=>({corners:c.corners.map(p=>[p[0],p[1]]),conf:c.conf}));
+ sel=-1;undo=[];adding=null;dirty=false;
+ await new Promise(res=>{img=new Image();img.onload=res;img.onerror=res;img.src='/img?key='+encodeURIComponent(k)});
+ fit();sync()}
+async function save(status){const b={key:frames[idx].key,status,cards:cards.map(c=>({corners:c.corners})),w:img.width,h:img.height};
+ const r=await(await fetch('/api/save',{method:'POST',body:JSON.stringify(b)})).json();
+ if(!r.ok&&!r.skipped)return toast(r.error||'save failed','#c33');
+ if(status!=='skipped'){frames[idx].status=status;toast('saved '+status)}else toast('skipped','#a83')}
+cv.addEventListener('mousedown',e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+ if(e.button===1||pan){panStart={mx,my,x:T.x,y:T.y};return}
+ if(adding){adding.push(I(mx,my));if(adding.length===4){push();cards.push({corners:adding});sel=-1;adding=null;sync()}draw();return}
+ const h=hitCorner(mx,my);if(h){push();drag=h;sel=h[0];sync();return}
+ const p=hover();sel=p;sync()});
+cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();mouse={x:e.clientX-r.left,y:e.clientY-r.top};
+ if(panStart){T.x=panStart.x+(mouse.x-panStart.mx);T.y=panStart.y+(mouse.y-panStart.my);return draw()}
+ if(drag){cards[drag[0]].corners[drag[1]]=I(mouse.x,mouse.y);dirty=true}draw()});
+addEventListener('mouseup',()=>{drag=null;panStart=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();const f=Math.exp(-e.deltaY*0.0015),[ix,iy]=I(mouse.x,mouse.y);T.s*=f;T.x=mouse.x-ix*T.s;T.y=mouse.y-iy*T.s;draw()},{passive:false});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',async e=>{const k=e.key;
+ if(k===' '){e.preventDefault();if(e.repeat)return;await save('done');load(idx+1);return}
+ if(k==='Alt'){pan=true;e.preventDefault();return}
+ if(k==='z'){loupe=!loupe;draw();return}
+ if(k==='Escape'){adding=null;draw();return}
+ if(k==='a'){if(e.repeat)return;if(!adding)adding=[];adding.push(I(mouse.x,mouse.y));if(adding.length===4){push();cards.push({corners:adding});sel=-1;adding=null;sync();toast('added')}draw();return}
+ if(k==='x'||k==='Delete'||k==='Backspace'){const t=sel>=0?sel:hover();if(t>=0){push();cards.splice(t,1);sel=-1;sync();draw();toast('deleted #'+t,'#a33')}e.preventDefault();return}
+ if(k==='u'){if(undo.length){cards=JSON.parse(undo.pop());sel=-1;sync()}return}
+ if(k==='f'){fit();return}
+ if(k==='+'||k==='='||k==='-'){const f=k==='-'?1/1.2:1.2,c={x:cv.clientWidth/2,y:cv.clientHeight/2},[ix,iy]=I(c.x,c.y);T.s*=f;T.x=c.x-ix*T.s;T.y=c.y-iy*T.s;draw();return}
+ if(k==='0'){cards=[];await save('empty');load(idx+1);return}
+ if(k==='s'){await save('skipped');load(idx+1);return}
+ if(k==='Enter'||k==='n'){await save('done');load(idx+1);return}
+ if(k==='p'){if(dirty)await save('done');load(idx-1);return}});
+addEventListener('keyup',e=>{if(e.key==='Alt')pan=false});
+(async()=>{frames=(await(await fetch('/api/frames')).json()).frames;
+ const first=frames.findIndex(f=>!f.status);resize();load(first<0?0:first)})();
+
+// pomodoro: fixed session, counts frames done during it, beeps at the end
+const P={len:600,left:600,run:false,t:null,done0:0,doneNow:0};
+const pel=document.getElementById('pomo'),ptime=document.getElementById('ptime'),pstat=document.getElementById('pstat');
+const doneCount=()=>frames.filter(f=>f.status&&f.status!=='skipped').length;
+function pdraw(){const m=Math.floor(Math.abs(P.left)/60),sec=Math.abs(P.left)%60;ptime.textContent=(P.left<0?'+':'')+m+':'+String(sec).padStart(2,'0');pel.className=P.run?(P.left<0?'over':'run'):'';
+ const n=doneCount()-P.done0,el=P.len-P.left;pstat.textContent=P.run||el>0?`${n} frames this session`+(n>0&&el>0?` · ${(el/n).toFixed(0)} s/frame`:''):'';
+ document.querySelectorAll('#pomo button[data-m]').forEach(b=>b.classList.toggle('on',+b.dataset.m*60===P.len))}
+function beep(){try{const a=new(window.AudioContext||window.webkitAudioContext)();[0,0.25,0.5].forEach(d=>{const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.setValueAtTime(0.2,a.currentTime+d);g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+d+0.2);o.start(a.currentTime+d);o.stop(a.currentTime+d+0.22)})}catch(e){}}
+function ptick(){P.left--;if(P.left===0){beep();toast('session over',"#a33")}pdraw()}
+document.getElementById('pstart').onclick=e=>{P.run=!P.run;e.target.textContent=P.run?'pause':'start';if(P.run){if(P.left===P.len)P.done0=doneCount();P.t=setInterval(ptick,1000)}else clearInterval(P.t);pdraw()};
+document.getElementById('preset').onclick=()=>{clearInterval(P.t);P.run=false;P.left=P.len;document.getElementById('pstart').textContent='start';pdraw()};
+document.querySelectorAll('#pomo button[data-m]').forEach(b=>b.onclick=()=>{P.len=+b.dataset.m*60;document.getElementById('preset').onclick()});
+pdraw();
+</script>

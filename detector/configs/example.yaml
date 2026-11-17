@@ -1,0 +1,70 @@
+# The example config, fully annotated. Every key has a default, so a working
+# config can be as short as `run: my-run`. Paths are relative to the project
+# root (never to your cwd). Copy this file, edit it, run it:
+#
+#   bun run pipeline configs/example.yaml
+#
+# See configs/ for the ready-made ones (smoke, apple-silicon, gpu-8gb, gpu-24gb,
+# multi-gpu).
+
+run: example            # names the dataset, the run dir and dist/<run>/
+seed: 1234              # renderer RNG; the same seed renders the same scenes
+
+render:
+  count: 10000          # images to render (0 = reuse whatever is already there)
+  out: data/renders/example    # default: data/renders/<run>
+  scenario: mix         # mix | table | broadcast | single | webcam | binder | stack | negative | hardtail
+  mix:                  # weights per scenario; omit to use the built-in mix.
+    table: 20           # a scenario missing from this map gets weight 0.
+    broadcast: 20
+    single: 18
+    binder: 13
+    webcam: 12
+    stack: 5
+    negative: 9         # frames with no card at all: they teach precision
+    hardtail: 3
+  gallery: 24           # first N images also written as previews + contact sheets
+  workers: 1           # concurrent browser pages; try 2-4 on a GPU, uses more memory
+  page_recycle: 400    # retire a page after N samples (0 = never)
+  browser_recycle: 2000  # retire the whole browser after N samples (0 = never).
+                       # Not optional on long runs: a browser's GPU process stops
+                       # being able to create WebGL contexts at ~4500 samples, and
+                       # a renderer with a dead context draws solid black frames
+                       # and labels them as having no cards.
+  pool: 300             # card textures sampled per assets/cards/<game>/ dir
+  stats: true           # write stats.json (width histogram, per-scenario counts)
+
+real:
+  labels: assets/real/labels    # hand-labelled quads; null = synthetic only
+  frames: assets/real/frames    # the images those labels point at
+  oversample: 6                 # copies of each real TRAIN frame in the dataset
+  test_sets: null               # null = the frozen split in train/real_split.py
+
+train:
+  task: pose            # pose | seg | both
+  model: null           # null = yolo26n-pose.pt / yolo26n-seg.pt for the task
+  imgsz: 640
+  epochs: 100
+  time_hours: null      # set it and ultralytics fits the LR schedule to the clock
+  batch: 16
+  device: auto          # auto (cuda > mps > cpu) | cuda | 0 | mps | cpu
+  workers: 4
+  extra: ''             # extra `yolo` key=value args, e.g. 'patience=30 dropout=0.1'
+
+export:
+  onnx: true
+  litert: true          # model.tflite for a LiteRT.js browser engine (raw head,
+                        # nms=False, end2end=False); needs the litert extra
+  coreml: false         # needs: bun run setup --extras coreml
+  half: true            # fp16, with an automatic fp32 retry
+  imgsz: null           # null = train.imgsz
+
+eval:
+  imgsz: [640, 960]     # one forward pass per size, on the real test split
+  conf: 0.25
+  split: test           # test | train | all  (test = the frozen held-out sets)
+  iou: 0.5
+  sheets: true          # annotated contact sheets into dist/<run>/sheets/
+  sheet_max_per_set: 8
+
+dist: dist              # bundles land in <dist>/<run>/

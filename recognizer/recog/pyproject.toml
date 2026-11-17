@@ -1,0 +1,30 @@
+[project]
+name = "card-synth-recog"
+version = "0.1.0"
+description = "Training + evaluation for the learned card recognizer (embedding model + reference bank)"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "torch>=2.6",
+    "torchvision",
+    "opencv-python-headless>=4.10",
+    "numpy",
+    "onnx>=1.17",
+    "onnxruntime",
+]
+
+[project.optional-dependencies]
+coreml = ["coremltools>=8.0"]
+# The model.tflite the web scanners load (export_litert.py, LITERT=1 in run.sh).
+litert = ["litert-torch", "ai-edge-litert"]
+# ONNX -> TF SavedModel (onnx2tf) -> TFJS graph model. Pinned to the pair the
+# shipped detector models were converted with (TensorFlow 2.19.0, converter
+# 4.22.0), and to what that pair needs: protobuf 5, so an onnx and a ydf built
+# against it, and a setuptools that still has pkg_resources.
+tfjs = [
+    "onnx2tf", "onnx_graphsurgeon", "sng4onnx", "psutil", "ai_edge_litert",
+    "tensorflow==2.19.*", "tf_keras==2.19.*", "tensorflowjs==4.22.0",
+    "tensorflow_decision_forests==1.12.*", "ydf<0.13", "onnx<1.18", "setuptools<81",
+]
+
+[tool.uv]
+package = false

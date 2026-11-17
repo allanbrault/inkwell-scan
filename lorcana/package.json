@@ -1,0 +1,39 @@
+{
+  "name": "@inkwell/lorcana-toolkit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Build Disney Lorcana's card catalog from the official sources (Ravensburger, Takara Tomy), then its images, thumbnails and hashes.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allanbrault/inkwell-scan.git",
+    "directory": "lorcana"
+  },
+  "type": "module",
+  "bin": {
+    "lorcana": "./src/cli.ts"
+  },
+  "exports": {
+    "./utils": "./src/utils/index.ts",
+    "./utils/*": "./src/utils/*.ts",
+    "./config/settings": "./src/config/settings.ts",
+    "./common/utils/*": "./src/common/utils/*.ts",
+    "./commands/*": "./src/commands/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "cli-progress": "^3.12.0",
+    "commander": "^14.0.2",
+    "sharp": "^0.33.5",
+    "thumbhash": "^0.1.1"
+  },
+  "devDependencies": {
+    "canvas": "^3.2.3",
+    "@types/bun": "^1.3.14",
+    "@types/cli-progress": "^3.11.6",
+    "typescript": "^5.9.3"
+  }
+}

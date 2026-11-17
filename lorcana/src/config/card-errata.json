@@ -1,0 +1,15 @@
+{
+  "_README": "Official errata to printed card text, applied to translations[lang].rules_text by `lorcana build` after card-overrides.json. `printed` and `corrected` are substrings of the rules text. Self-healing: an entry patches only while the upstream catalog still shows the printed wording; once it carries the corrected text the build logs 'upstream catalog already carries the corrected text' and the entry can be deleted. A text with neither wording logs a warning (reworded upstream, review the entry). Only list a language whose catalog still shows the printed wording. `source` cites the official document (duels.ink /rules id).",
+  "errata": [
+    {
+      "cards": ["14-134"],
+      "source": "SN14 14-134 errata — Hyperia City release notes: Jukebox ON REPEAT, \"a card\" → \"another card\" (DE/FR/IT/JA catalogs already print the corrected wording)",
+      "texts": {
+        "en": {
+          "printed": "if it has the same name as a card in your discard",
+          "corrected": "if it has the same name as another card in your discard"
+        }
+      }
+    }
+  ]
+}

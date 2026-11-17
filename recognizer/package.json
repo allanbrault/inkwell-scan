@@ -1,0 +1,24 @@
+{
+  "name": "@inkwell/card-synth",
+  "private": true,
+  "description": "Train a game's card recognizer (an embedding model) on rendered and augmented card art, build its bank, and export the model the engine loads.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allanbrault/inkwell-scan.git",
+    "directory": "recognizer"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "gen": "bun src/cli.ts"
+  },
+  "dependencies": {
+    "@inkwell/card-recognition": "workspace:*",
+    "@inkwell/scan-core": "workspace:*",
+    "canvas": "^3.2.3",
+    "playwright-core": "1.63.0",
+    "sharp": "^0.33.5",
+    "three": "^0.186.0"
+  }
+}

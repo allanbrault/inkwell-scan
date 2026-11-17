@@ -1,0 +1,49 @@
+# One GPU box, one service. Inputs and outputs are bind mounts, so the image
+# stays small and a run's artefacts survive it.
+#
+#   docker compose build
+#   docker compose run --rm card-detector bun run doctor
+#   docker compose run --rm card-detector bun run pipeline configs/gpu-24gb.yaml
+#
+# Requires the NVIDIA container toolkit on the host
+# (https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/).
+services:
+  card-detector:
+    build:
+      context: .
+      args:
+        ULTRALYTICS_TAG: latest
+    image: card-detector:latest
+    # DataLoader workers need real shared memory; the 64 MB default deadlocks.
+    shm_size: '8gb'
+    ipc: host
+    environment:
+      # Chromium in a container has no GPU unless you give it one; the renderer
+      # detects that on its own. Uncomment to force the software rasteriser.
+      # SOFTWARE_GL: '1'
+      #
+      # `capabilities: [gpu]` below reserves the device but exposes only compute
+      # and utility by default, so libEGL/libGL are absent and headless Chromium
+      # silently falls back to SwiftShader -- the renderer keeps working and
+      # just gets slower, which is the hard kind of problem to notice. `graphics`
+      # is what puts the GL libraries in the container. Check it landed with
+      # `docker compose run --rm card-detector bun run doctor`: the GPU renderer
+      # string should name the NVIDIA card, not "SwiftShader".
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,graphics
+      CARD_DETECTOR_ASSETS: /app/assets
+      YOLO_CONFIG_DIR: /app/data/.ultralytics
+    volumes:
+      - ./assets:/app/assets
+      - ./data:/app/data
+      - ./runs:/app/runs
+      - ./dist:/app/dist
+      - ./configs:/app/configs:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # docker compose run overrides this; `docker compose up` uses it.
+    command: ["bun", "run", "pipeline", "configs/gpu-24gb.yaml"]

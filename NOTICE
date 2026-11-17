@@ -1,0 +1,58 @@
+Inkwell scan
+Copyright 2025-2026 Allan Brault
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE),
+except where a directory carries its own licence file.
+
+------------------------------------------------------------------------------
+Third-party code
+------------------------------------------------------------------------------
+
+engine/src/embedding-bank.ts (chooseLook) and engine/src/embedding-crop.ts
+(the box crop) are ported from riftsight-vision,
+https://github.com/ryangswe/riftsight-vision
+Copyright 2026 Raymond Yang, licensed under the Apache License, Version 2.0.
+
+detector/datagen/render/models/generic-hand/left.glb and right.glb are the
+WebXR generic hand meshes from @webxr-input-profiles/assets 1.0.19,
+https://www.npmjs.com/package/@webxr-input-profiles/assets
+Copyright (c) 2019 Amazon, licensed under the MIT License (the full text is
+in detector/datagen/render/models/generic-hand/LICENSE.md).
+
+------------------------------------------------------------------------------
+Released model weights (not in this repository)
+------------------------------------------------------------------------------
+
+The trained models listed in models.json are released as downloads attached
+to this repository's GitHub releases, not in the source tree. Each archive
+carries its licence and a model card:
+
+  pc-ft2-last-pose-640 (the card detector): AGPL-3.0-only. An Ultralytics
+  YOLO model, trained with Ultralytics' AGPL-3.0 code (detector/).
+
+  recog-lorcana-8h-24201bcd, recog-riftbound-ft2-3e9d3279,
+  recog-pokemon-ft2-5937c850, recog-swu-ft2-0d3b890d,
+  recog-fab-ft2-33734167 (the recognizers): Apache-2.0.
+
+They were trained on card art published by the games' publishers, which
+belongs to them, and are meant for fan, personal and non-commercial use.
+
+------------------------------------------------------------------------------
+Demonstration media (docs/media/)
+------------------------------------------------------------------------------
+
+docs/media/ is not covered by this repository's licences. The clips there
+show excerpts of tournament broadcasts, and the footage and the card art in
+it belong to their producers and publishers. They are shown only to
+demonstrate the software. To ask for a clip's removal, use the private
+reporting link in SECURITY.md.
+
+------------------------------------------------------------------------------
+Dependencies (installed from npm, not included)
+------------------------------------------------------------------------------
+
+LiteRT.js (@litertjs/core, Apache-2.0), OpenCV.js (@techstark/opencv-js,
+Apache-2.0), TensorFlow.js (Apache-2.0) and MediaPipe (Apache-2.0).
+engine/scripts/vendor-litert-wasm.ts copies LiteRT.js's WASM runtime into
+engine/assets/litert-wasm and modifies its JavaScript glue (see the script's
+header); that copy stays under Apache-2.0 and is not committed here.

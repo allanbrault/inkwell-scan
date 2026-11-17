@@ -1,0 +1,369 @@
+{
+  "repository": "https://github.com/allanbrault/inkwell-scan",
+  "models": [
+    {
+      "id": "pc-ft2-last-pose-640",
+      "kind": "detector",
+      "licence": "AGPL-3.0-only",
+      "release": "models-2026-11",
+      "asset": "pc-ft2-last-pose-640.tar.gz",
+      "sha256": "e1f83cdd31de087717e735e3e0af6a4a0a71d076f2532eaf49419de2870a977a",
+      "size": 8897417,
+      "dir": "pc-ft2-last-pose-640",
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 34524,
+          "sha256": "8d56b405468aad11f87ab5763f901e276e08d9646ff5c8481b1762b6b789e9ed"
+        },
+        {
+          "path": "README.md",
+          "size": 3647,
+          "sha256": "778297a89c58e42c1ed2e1e10db9c7ed9bbf42b4677ac4b33a69a278ea03e36d"
+        },
+        {
+          "path": "model-integrity.json",
+          "size": 474,
+          "sha256": "a5bee9e717400876ee570b971b27a7528537d6186150feaf1ba3b5777d78303d"
+        },
+        {
+          "path": "model.tflite",
+          "size": 10319132,
+          "sha256": "b70aa97d6e00227135522b6498867ab11773ee9d0c47b1a88167e466e2200ac5"
+        }
+      ]
+    },
+    {
+      "id": "recog-lorcana-8h-24201bcd",
+      "kind": "recognizer",
+      "licence": "Apache-2.0",
+      "release": "models-2026-11",
+      "asset": "recog-lorcana-8h-24201bcd.tar.gz",
+      "sha256": "76273c596c2b2c142092ea86e25ffde5b89c839377133272aae57402c6388711",
+      "size": 7548059,
+      "dir": "recog-lorcana-8h-24201bcd",
+      "games": [
+        "lorcana",
+        "mtg",
+        "yugioh"
+      ],
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 11358,
+          "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+        },
+        {
+          "path": "README.md",
+          "size": 4139,
+          "sha256": "a74c5829261a855def360ed5790d334fd4c8699875a5b6f87c348d6f7a383ef1"
+        },
+        {
+          "path": "model.tflite",
+          "size": 4120636,
+          "sha256": "8c163d2f7e5e045113d1f50968415dff960e7a6884957b230ddea7acefe77170"
+        },
+        {
+          "path": "recognizer.json",
+          "size": 889,
+          "sha256": "c7ffa95216f0834885287e8a29627b1fcfbde67d3c30708b664198cdcbd6f5a9"
+        },
+        {
+          "path": "weights.pt",
+          "size": 4138186,
+          "sha256": "236261e686dbf42132e09ebf234bf51ac3f6743930da7218d11b4034afd30840"
+        }
+      ]
+    },
+    {
+      "id": "recog-riftbound-ft2-3e9d3279",
+      "kind": "recognizer",
+      "licence": "Apache-2.0",
+      "release": "models-2026-11",
+      "asset": "recog-riftbound-ft2-3e9d3279.tar.gz",
+      "sha256": "18aba1731a6c79d7f4d987ffa4481ab8a8a741b5d759d4d5fbf9a102183596dd",
+      "size": 7546184,
+      "dir": "recog-riftbound-ft2-3e9d3279",
+      "games": [
+        "riftbound"
+      ],
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 11358,
+          "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+        },
+        {
+          "path": "README.md",
+          "size": 3599,
+          "sha256": "5ffb833c3f7a79b966aa0aaea76dc92d25ac8f9cc24070de65284aa83f8b5fd6"
+        },
+        {
+          "path": "model.tflite",
+          "size": 4120636,
+          "sha256": "3fd93c349cfbffab1f132d0a338d0d4859fb11c8c1b344f39cd835e0c2a08644"
+        },
+        {
+          "path": "recognizer.json",
+          "size": 724,
+          "sha256": "10771bab1510c9c187053b9193ffadd457a53ce8a80ffb93b77ed66e4e675ed9"
+        },
+        {
+          "path": "weights.pt",
+          "size": 4138951,
+          "sha256": "e2ebfc9df33589b89d18d24be34dd9b386ce65f9a4c027ced6003e22d66f0bbb"
+        }
+      ]
+    },
+    {
+      "id": "recog-pokemon-ft2-5937c850",
+      "kind": "recognizer",
+      "licence": "Apache-2.0",
+      "release": "models-2026-11",
+      "asset": "recog-pokemon-ft2-5937c850.tar.gz",
+      "sha256": "a98e1394e9e7d2688c63ed7a707009202c0c6effbdb188316755b453c666e1b5",
+      "size": 7545802,
+      "dir": "recog-pokemon-ft2-5937c850",
+      "games": [
+        "pokemon"
+      ],
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 11358,
+          "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+        },
+        {
+          "path": "README.md",
+          "size": 3394,
+          "sha256": "5fae4952b6fb9721170d33d46f1538b95c9b45190e004e54a9c44c7a3b75feb2"
+        },
+        {
+          "path": "model.tflite",
+          "size": 4120636,
+          "sha256": "a2c62038fee6108575e4d9a6c8521651ba4863269f0400068c71ec564f810334"
+        },
+        {
+          "path": "recognizer.json",
+          "size": 660,
+          "sha256": "b17d0f0997e0e9e5cc619d48cb304756084594c4d4c2ca0c7e56abc573012c2b"
+        },
+        {
+          "path": "weights.pt",
+          "size": 4138441,
+          "sha256": "29d0539a3f9a3058c96bdcff74c0d14450570bf68366c3b20457e9f3460dd301"
+        }
+      ]
+    },
+    {
+      "id": "recog-swu-ft2-0d3b890d",
+      "kind": "recognizer",
+      "licence": "Apache-2.0",
+      "release": "models-2026-11",
+      "asset": "recog-swu-ft2-0d3b890d.tar.gz",
+      "sha256": "cc81d5a0f238269675d916b0885d7787070eca37e4847ea5f1bdd4b2b10c2179",
+      "size": 7547964,
+      "dir": "recog-swu-ft2-0d3b890d",
+      "games": [
+        "swu"
+      ],
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 11358,
+          "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+        },
+        {
+          "path": "README.md",
+          "size": 3262,
+          "sha256": "93045b43835b79fcc1fd538fbbfc48ad5d09a293d181bffb6750dcf470cccc7c"
+        },
+        {
+          "path": "model.tflite",
+          "size": 4120636,
+          "sha256": "e76d19d3772b76479f465ca6acf7f8779ee271411c49e58469d32c06348e58ed"
+        },
+        {
+          "path": "recognizer.json",
+          "size": 650,
+          "sha256": "1b83e35f044521bb2bbd1eeeeaf82f2afd04c67c743a81b7f2d5509e376f6dc2"
+        },
+        {
+          "path": "weights.pt",
+          "size": 4137037,
+          "sha256": "cf8c728f479f4f3ee254819e9030b7e909d58a54bb7a957646efbb80e72dfa11"
+        }
+      ]
+    },
+    {
+      "id": "recog-fab-ft2-33734167",
+      "kind": "recognizer",
+      "licence": "Apache-2.0",
+      "release": "models-2026-11",
+      "asset": "recog-fab-ft2-33734167.tar.gz",
+      "sha256": "c07258690087c0336327a08ba473b9be2e83e293f65008f37bd7e2c8dda60b18",
+      "size": 7545378,
+      "dir": "recog-fab-ft2-33734167",
+      "games": [
+        "fab"
+      ],
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 11358,
+          "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+        },
+        {
+          "path": "README.md",
+          "size": 3245,
+          "sha256": "85214fd97aee87315273128206cae953eee0f5f1367f9dd8a920079afd286e6d"
+        },
+        {
+          "path": "model.tflite",
+          "size": 4120636,
+          "sha256": "a1df777c06ede20e580867398aef850d78a0847b40fdd81d40c7040ca4874527"
+        },
+        {
+          "path": "recognizer.json",
+          "size": 651,
+          "sha256": "be9bc66f53b110bab11212bc73d11455dd13604fcd35b3b850b48c998aab34fe"
+        },
+        {
+          "path": "weights.pt",
+          "size": 4137037,
+          "sha256": "c0247921168ce9f4a544a08ec6596490343fdcd59d89fb2df34d28a371e341f7"
+        }
+      ]
+    }
+  ],
+  "banks": {
+    "lorcana": {
+      "model": "recog-lorcana-8h-24201bcd",
+      "accept": {
+        "tau": 0.56,
+        "delta": 0
+      },
+      "grouping": "art",
+      "benchmark": {
+        "suite": "v2",
+        "scoredFaces": 1037,
+        "found": 98.3,
+        "right": 88.6,
+        "wrong": 2.4,
+        "silent": 7.2,
+        "phantomNamesPerFrame": 0.01,
+        "rightMeanOverPresets": 79.3
+      }
+    },
+    "riftbound": {
+      "model": "recog-riftbound-ft2-3e9d3279",
+      "accept": {
+        "tau": 0.62,
+        "delta": 0.09
+      },
+      "grouping": "name",
+      "cropMode": "box",
+      "rotationRetry": true,
+      "benchmark": {
+        "suite": "v2",
+        "scoredFaces": 1147,
+        "found": 97.7,
+        "right": 90.3,
+        "wrong": 5.7,
+        "silent": 1.7,
+        "phantomNamesPerFrame": 0.04,
+        "rightMeanOverPresets": 87.6
+      }
+    },
+    "pokemon": {
+      "model": "recog-pokemon-ft2-5937c850",
+      "accept": {
+        "tau": 0.53,
+        "delta": 0
+      },
+      "grouping": "art",
+      "benchmark": {
+        "suite": "v2",
+        "scoredFaces": 1057,
+        "found": 98.6,
+        "right": 91.2,
+        "wrong": 3.2,
+        "silent": 4.2,
+        "phantomNamesPerFrame": 0.03,
+        "rightMeanOverPresets": 84.6
+      }
+    },
+    "mtg": {
+      "model": "recog-lorcana-8h-24201bcd",
+      "accept": {
+        "tau": 0.6,
+        "delta": 0.05
+      },
+      "grouping": "card",
+      "benchmark": {
+        "suite": "v2",
+        "scoredFaces": 1050,
+        "found": 98.7,
+        "right": 89.2,
+        "wrong": 1,
+        "silent": 8.4,
+        "phantomNamesPerFrame": 0.02,
+        "rightMeanOverPresets": 81.5
+      }
+    },
+    "swu": {
+      "model": "recog-swu-ft2-0d3b890d",
+      "accept": {
+        "tau": 0.6,
+        "delta": 0.05
+      },
+      "grouping": "name",
+      "benchmark": {
+        "suite": "v2",
+        "scoredFaces": 990,
+        "found": 98,
+        "right": 88.7,
+        "wrong": 2.5,
+        "silent": 6.8,
+        "phantomNamesPerFrame": 0.01,
+        "rightMeanOverPresets": 84.2
+      }
+    },
+    "fab": {
+      "model": "recog-fab-ft2-33734167",
+      "accept": {
+        "tau": 0.6,
+        "delta": 0.05
+      },
+      "grouping": "name",
+      "benchmark": {
+        "suite": "v2",
+        "scoredFaces": 1072,
+        "found": 98.7,
+        "right": 89.4,
+        "wrong": 3.5,
+        "silent": 5.8,
+        "phantomNamesPerFrame": 0.01,
+        "rightMeanOverPresets": 86.1
+      }
+    },
+    "yugioh": {
+      "model": "recog-lorcana-8h-24201bcd",
+      "accept": {
+        "tau": 0.6,
+        "delta": 0.05
+      },
+      "grouping": "card",
+      "benchmark": {
+        "suite": "v2",
+        "scoredFaces": 986,
+        "found": 98.5,
+        "right": 87.7,
+        "wrong": 1.5,
+        "silent": 9.2,
+        "phantomNamesPerFrame": 0.09,
+        "rightMeanOverPresets": 79.2
+      }
+    }
+  }
+}
