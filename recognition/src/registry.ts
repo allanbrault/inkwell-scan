@@ -10,7 +10,7 @@
  * mobile matchers already read, and the Lorcana values are the ones those
  * matchers were tuned against.
  */
-import { HashMode } from '@inkwell/lorcana-toolkit/common/utils/imageHashing'
+import { HashMode } from './image-hashing'
 import { DEFAULT_CROPS } from './hash'
 import { listCatalogPrints } from './prints/catalog'
 import { listFabPrints } from './prints/fab'

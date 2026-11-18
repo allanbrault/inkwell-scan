@@ -8,7 +8,7 @@ This is `@inkwell/game-catalogs`, the catalog layer of [Inkwell Overlay](https:/
 
 | Game | Id | Source |
 |---|---|---|
-| Disney Lorcana | `lorcana` | [Lorcast](https://lorcast.com) API (the official sources, with translations: [`lorcana/`](../lorcana)) |
+| Disney Lorcana | `lorcana` | [Lorcast](https://lorcast.com) API (the official sources, with translations: [`lorcana/`](lorcana)) |
 | Riftbound | `riftbound` | Riot Games' public card-gallery feed (fallback: [Riftseer](https://riftseer.com)) |
 | Magic: The Gathering | `mtg` | [Scryfall](https://scryfall.com) bulk data |
 | One Piece Card Game | `onepiece` | [Punk Records](https://github.com/buhbbl/punk-records) dataset; images from Limitless TCG and optcgapi |

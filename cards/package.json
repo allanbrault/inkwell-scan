@@ -24,7 +24,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test ./src"
   },
   "dependencies": {
     "commander": "^14.0.2"

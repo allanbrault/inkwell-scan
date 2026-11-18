@@ -1,10 +1,10 @@
-# lorcana
+# cards/lorcana
 
-Build Disney Lorcana's card catalog from the official sources, with code only: every card in English, French, German and Italian from Ravensburger's catalog API, and Japanese from Takara Tomy's card list. (Chinese cards, sets 1-9, are not fetched by this build: the only sources need app request keys.) Then download the images, make thumbnails and crops, and hash them. The result is `data/lorcana/output/cards_all.json`, the catalog [`recognition/`](../recognition) reads for Lorcana.
+Build Disney Lorcana's card catalog from the official sources, with code only: every card in English, French, German and Italian from Ravensburger's catalog API, and Japanese from Takara Tomy's card list. (Chinese cards, sets 1-9, are not fetched by this build: the only sources need app request keys.) Then download the images, make thumbnails and crops, and hash them. The result is `data/lorcana/output/cards_all.json`, the catalog [`recognition/`](../../recognition) reads for Lorcana.
 
-This is `@inkwell/lorcana-toolkit`, the Lorcana pipeline of [Inkwell Overlay](https://inkwelloverlay.com). Run it from the repository root as `bun run lorcana`. It needs no database and no account. Lorcana is also one of the eight games [`cards/`](../cards) fetches; this directory exists because Lorcana was Inkwell's first game and its pipeline grew beyond what Lorcast provides. It is expected to merge into the shared catalog tools.
+This is `@inkwell/lorcana-toolkit`, the Lorcana pipeline of [Inkwell Overlay](https://inkwelloverlay.com). Run it from the repository root as `bun run lorcana`. It needs no database and no account. It sits inside [`cards/`](..) because it is the other way to get Lorcana's catalog: `cards/` fetches Lorcana from Lorcast like any other game, and this toolkit builds it from the publisher's own sources, with the translations and its own image steps.
 
-The quicker alternative is Lorcast's community catalog (`bun run catalogs fetch lorcana`, see [`cards/`](../cards)): one request per set, English only, ids in Lorcast's own scheme for the promo sets. Use this toolkit when you want the official data, the translations, or ids that match Inkwell's.
+The quicker alternative is Lorcast's community catalog (`bun run catalogs fetch lorcana`, see [`cards/`](..)): one request per set, English only, ids in Lorcast's own scheme for the promo sets. Use this toolkit when you want the official data, the translations, or ids that match Inkwell's.
 
 ## Quick start
 
@@ -19,7 +19,7 @@ bun run lorcana images                        # card and set images (all languag
 
 The Japanese fetch matches each card to an id in an existing `cards_all.json`, so build once before them and once after. To try the pipeline first, cap the download: `bun run lorcana images --limit 50` processes only the first 50 images (English full images first, in catalog order, each with its thumbnail).
 
-Then hash them for the engine, through [`recognition/`](../recognition):
+Then hash them for the engine, through [`recognition/`](../../recognition):
 
 ```bash
 bun run recognition prints lorcana            # reads data/lorcana/output/cards_all.json
@@ -38,7 +38,7 @@ bun run recognition hashes lorcana            # data/lorcana/recognition/card_ha
 | `thumbnails` | Regenerate missing thumbnails from the full-size images. |
 | `crop`, `crop-finder` | Crop each card to its illustration; `crop-finder` is an interactive terminal tool to choose the crop values. |
 | `hash-thumbnails` | ThumbHash placeholders for each card (`data/lorcana/processed/hash-thumbnails.json`), which `build` embeds as `base64_thumbnail`. |
-| `generate-card-hashes` | A perceptual-hash database from a directory of card images, with the same primitives as the engine (`src/common/utils/imageHashing.ts`). `recognition hashes` is the usual way to build one. |
+| `generate-card-hashes` | A perceptual-hash database from a directory of card images, with the same primitives as the engine (`recognition/src/image-hashing.ts`). `recognition hashes` is the usual way to build one. |
 | `config --list` | Where every file is read from and written to. |
 
 ## Files
@@ -77,4 +77,4 @@ The tests carry their own inline fixtures and never touch the network.
 
 ## Licence
 
-Apache License 2.0, see the repository's [LICENSE](../LICENSE). The card data you fetch is not covered by it. It stays under its publishers' terms above.
+Apache License 2.0, see the repository's [LICENSE](../../LICENSE). The card data you fetch is not covered by it. It stays under its publishers' terms above.

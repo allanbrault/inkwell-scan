@@ -319,7 +319,7 @@ counts as the right card (default `card`). At the card level a face's card is
 the one your own print list files its print under (`--card-ids local`, the
 default), the id space your recognizer's bank answers in; `--card-ids suite`
 uses the suite's ids as rendered. For Lorcana, build the catalog with
-`lorcana/` (see the repository README): the Lorcast print list lacks some of
+`cards/lorcana/` (see the repository README): the Lorcast print list lacks some of
 the prints v2 draws.
 
 Where things are, all overridable from the environment or a `.env` next to

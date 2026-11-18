@@ -14,7 +14,7 @@ Inkwell scan is the card-scanning stack behind [Inkwell Overlay](https://inkwell
 
 This repository is the part of that stack that is not specific to Inkwell: the engine that runs in the browser, and the tools that build everything it needs for a game: card lists, art, a detector and a recognizer.
 
-> **No card images or card databases are distributed, and no model weights are in the git tree.** This repository ships the tools: you fetch a game's cards from its public sources and train the models yourself, on your own machine. The trained models measured in the [benchmark](#benchmark-and-performance) are released separately, as downloads attached to a GitHub release: `bun run models fetch` installs them (see [Quick start](#quick-start)), and you build each game's bank from your own copy of its art. Everything below runs from a fresh clone. The exceptions are small: the demo clips in `docs/media/`, the benchmark's frozen lists of the cards its scenes draw (`detector/bench/suites/`), and `lorcana/`'s build configuration files such as `coconut-cards.json`.
+> **No card images or card databases are distributed, and no model weights are in the git tree.** This repository ships the tools: you fetch a game's cards from its public sources and train the models yourself, on your own machine. The trained models measured in the [benchmark](#benchmark-and-performance) are released separately, as downloads attached to a GitHub release: `bun run models fetch` installs them (see [Quick start](#quick-start)), and you build each game's bank from your own copy of its art. Everything below runs from a fresh clone. The exceptions are small: the demo clips in `docs/media/`, the benchmark's frozen lists of the cards its scenes draw (`detector/bench/suites/`), and `cards/lorcana/`'s build configuration files such as `coconut-cards.json`.
 
 ## Contents
 
@@ -173,7 +173,7 @@ bun run demo                               # http://127.0.0.1:4310: pick a video
 | Directory | What it does | Main commands | Licence |
 |---|---|---|---|
 | [`cards/`](cards/README.md) | fetch a game's catalog from its public source, for all eight games: Disney Lorcana (from Lorcast), Riftbound, Magic, One Piece, Star Wars: Unlimited, Flesh and Blood, Pokémon, Yu-Gi-Oh!; every printing of Magic, Flesh and Blood, Pokémon and Yu-Gi-Oh! cards | `bun run catalogs fetch <game>` | Apache-2.0 |
-| [`lorcana/`](lorcana/README.md) | optional, Lorcana only: build its catalog from the official sources instead (Ravensburger en/fr/de/it, Takara Tomy ja), then its images, thumbnails and hashes | `bun run lorcana fetch\|build\|images` | Apache-2.0 |
+| [`cards/lorcana/`](cards/lorcana/README.md) | optional, Lorcana only: build its catalog from the official sources instead (Ravensburger en/fr/de/it, Takara Tomy ja), then its images, thumbnails and hashes | `bun run lorcana fetch\|build\|images` | Apache-2.0 |
 | [`recognition/`](recognition/README.md) | list each distinct artwork, download the art, build the hash database and card-language templates | `bun run recognition prints\|images\|hashes\|languages <game>` | Apache-2.0 |
 | [`recognizer/`](recognizer/README.md) | render training crops in 3D, train the embedding model, build the bank, export `model.tflite` | `bash recog/run.sh <game> [run]` | Apache-2.0 |
 | [`detector/`](detector/README.md) | render synthetic table scenes, train the YOLO detector, export `model.tflite` | `bun run pipeline configs/<config>.yaml` | **AGPL-3.0** |
@@ -181,7 +181,7 @@ bun run demo                               # http://127.0.0.1:4310: pick a video
 | [`demo/`](demo/README.md) | a page to try your models on a video or a webcam | `bun run demo` | Apache-2.0 |
 | `vendor/` | small shared modules (card types) | | Apache-2.0 |
 
-Lorcana is one of the eight games, and `cards/` fetches it like the others. It also has a directory of its own because it was Inkwell's first game, and its pipeline grew further than Lorcast's data goes: the publisher's own catalog in English, French, German and Italian, Japanese from a second source, and its own image and thumbnail steps. `recognition/` reads that catalog when you have built it, and the Lorcast one otherwise. The Lorcana pipeline is expected to merge into the shared catalog tools.
+Lorcana is one of the eight games, and `cards/` fetches it like the others, from Lorcast. `cards/lorcana/` is a second way to get its catalog, from the publisher's own sources: English, French, German and Italian from Ravensburger, Japanese from Takara Tomy, with its own image and thumbnail steps. `recognition/` reads that catalog when you have built it, and the Lorcast one otherwise.
 
 ## Using the engine in a web app
 
@@ -270,9 +270,9 @@ The detector a scan uses is a **scanner profile** (`engine/src/scanner-profiles.
 
 Nothing in the engine is specific to one game. A game is a directory of files on your site (`/<game>/...`) and an id you pass to `setGame` / `gameId`. The detector is shared; what a game needs is its card list and art (`cards/`, `recognition/`) and a recognizer: a hash database, or a trained model and its bank (`recognizer/`). A game whose cards look like another's can start from that game's recognizer and fine-tune it (see the recognizer README).
 
-To add a source for a game the tools do not fetch yet, add a fetcher under `cards/src/sources/` and a print list under `recognition/src/prints/`; the existing games are the examples. A new game goes in `cards/`, not in a directory of its own like `lorcana/` (see the note under [The parts](#the-parts)).
+To add a source for a game the tools do not fetch yet, add a fetcher under `cards/src/sources/` and a print list under `recognition/src/prints/`; the existing games are the examples. A new game goes in `cards/`.
 
-Inkwell runs this stack for Disney Lorcana, Riftbound, Pokémon, Magic: The Gathering, Star Wars: Unlimited, Flesh and Blood, One Piece and Yu-Gi-Oh!. `cards/` fetches all eight; for Lorcana, [`lorcana/`](lorcana/README.md) can build a fuller catalog from the official sources instead. Inkwell's own build adds a few extras that are not published: marketplace scans for the Pokémon cards TCGdex has none of, Japan's own Pokémon cards, and Yu-Gi-Oh! art re-hosted on Inkwell's CDN.
+Inkwell runs this stack for Disney Lorcana, Riftbound, Pokémon, Magic: The Gathering, Star Wars: Unlimited, Flesh and Blood, One Piece and Yu-Gi-Oh!. `cards/` fetches all eight; for Lorcana, [`cards/lorcana/`](cards/lorcana/README.md) can build a fuller catalog from the official sources instead. Inkwell's own build adds a few extras that are not published: marketplace scans for the Pokémon cards TCGdex has none of, Japan's own Pokémon cards, and Yu-Gi-Oh! art re-hosted on Inkwell's CDN.
 
 ## Benchmark and performance
 
@@ -365,7 +365,7 @@ bun run --cwd detector bench:score --suite data/bench/v2 --runs mine
 
 Per game:
 
-- **Disney Lorcana:** build the catalog with [`lorcana/`](lorcana) instead of the first three commands: `bun run lorcana fetch --source ravensburger`, `bun run lorcana build --yes`, `bun run lorcana images` (every card's art, a few GB), then `bun run recognition prints lorcana`. Its print list holds every print the suite draws. The quicker Lorcast route (`catalogs fetch lorcana`, `recognition prints lorcana --source lorcast`) lacks 199 of them, 84 of the 1,037 scored faces.
+- **Disney Lorcana:** build the catalog with [`cards/lorcana/`](cards/lorcana) instead of the first three commands: `bun run lorcana fetch --source ravensburger`, `bun run lorcana build --yes`, `bun run lorcana images` (every card's art, a few GB), then `bun run recognition prints lorcana`. Its print list holds every print the suite draws. The quicker Lorcast route (`catalogs fetch lorcana`, `recognition prints lorcana --source lorcast`) lacks 199 of them, 84 of the 1,037 scored faces.
 - **Flesh and Blood:** no `catalogs fetch`; `recognition prints fab` downloads its own dataset, which holds every print the suite draws.
 - **Magic:** the full art is about 5 GB, which `--prints` avoids. For 93 drawn prints (32 scored faces) the suite's card id is not the one the public catalog gives today. The scorer therefore checks a face's card through your own print list (`--card-ids local`, the default), the same id space your recognizer's bank answers in; `--card-ids suite` scores against the ids as rendered.
 - **Pokémon, Riftbound, Star Wars: Unlimited:** the public print lists hold every print the suite draws.

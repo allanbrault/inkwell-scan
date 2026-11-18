@@ -24,10 +24,10 @@ bun run recognition hashes riftbound          # data/riftbound/recognition/card_
 
 Then serve `data/riftbound/recognition/card_hashes_complete.bin` as `/riftbound/card_hashes_complete.bin` on the site that runs the engine, and call `setGame('riftbound', { recognizer: 'hash' })`.
 
-Disney Lorcana reads the catalog built from the official sources by [`lorcana/`](../lorcana), whose images are already on disk, so there is nothing to download:
+Disney Lorcana reads the catalog built from the official sources by [`cards/lorcana/`](../cards/lorcana), whose images are already on disk, so there is nothing to download:
 
 ```bash
-bun run lorcana fetch --source ravensburger   # see lorcana/ for Japanese
+bun run lorcana fetch --source ravensburger   # see cards/lorcana/ for Japanese
 bun run lorcana build --yes                   # data/lorcana/output/cards_all.json
 bun run lorcana images                        # cards, thumbnails (add --limit 50 to try it)
 bun run recognition prints lorcana
@@ -49,7 +49,7 @@ To try the pipeline on a small sample first, add `--limit 100` to `images` and `
 
 | Game | Prints come from | Before `prints` |
 |---|---|---|
-| `lorcana` | `cards_all.json` from [`lorcana/`](../lorcana), one print per card, its local thumbnail; else the Lorcast catalog | `lorcana build` and `lorcana images` (or `catalogs fetch lorcana`) |
+| `lorcana` | `cards_all.json` from [`cards/lorcana/`](../cards/lorcana), one print per card, its local thumbnail; else the Lorcast catalog | `lorcana build` and `lorcana images` (or `catalogs fetch lorcana`) |
 | `riftbound` | the catalog: one print per catalog card | `catalogs fetch riftbound` |
 | `onepiece` | the catalog: every parallel and reprint art is its own card | `catalogs fetch onepiece` |
 | `swu` | the catalog: Hyperspace, Showcase and Prestige arts are cards of their own | `catalogs fetch swu` |
@@ -69,7 +69,7 @@ A print is a `printId`, which is what a match returns, plus the `cardId` it belo
 ```bash
 bun run recognition prints riftbound
 bun run recognition prints mtg --force               # re-download the upstream list
-bun run recognition prints lorcana --source lorcast  # Lorcana from Lorcast (the default when lorcana/ has built no cards_all.json)
+bun run recognition prints lorcana --source lorcast  # Lorcana from Lorcast (the default when cards/lorcana/ has built no cards_all.json)
 ```
 
 `all` also exists for every command and runs each game in turn. Here it ends with an error for the games this repository has no catalog for (see above), after doing the others. `prints` writes the full list every time. `--set` and `--limit` only narrow a single `images` or `hashes` run. They never shrink the stored list.
@@ -118,7 +118,7 @@ bun run recognition languages lorcana
 bun run recognition languages lorcana --limit 50 --verbose
 ```
 
-This builds `card_languages.bin`, which the engine uses to tell which printed language a recognized card is (no OCR). It needs a reference scan of each card in each language. Only Lorcana has such a tree today, and it comes from the Lorcana pipeline in [`lorcana/`](../lorcana) (`bun run lorcana images` writes `LORCANA_IMAGE_DIR/cards/<lang>/thumbnail/<id>.webp`, `bun run lorcana build` writes `LORCANA_OUTPUT_DIR/cards_all.json`), not from Lorcast, which is English only. Without those files the command stops and names the missing catalog. A game with per-language art needs one lister in `src/languages.ts`.
+This builds `card_languages.bin`, which the engine uses to tell which printed language a recognized card is (no OCR). It needs a reference scan of each card in each language. Only Lorcana has such a tree today, and it comes from the Lorcana pipeline in [`cards/lorcana/`](../cards/lorcana) (`bun run lorcana images` writes `LORCANA_IMAGE_DIR/cards/<lang>/thumbnail/<id>.webp`, `bun run lorcana build` writes `LORCANA_OUTPUT_DIR/cards_all.json`), not from Lorcast, which is English only. Without those files the command stops and names the missing catalog. A game with per-language art needs one lister in `src/languages.ts`.
 
 ### `status`
 
@@ -163,7 +163,7 @@ The art this downloads belongs to each game's publisher. It is fetched to comput
 
 | Game | Images are downloaded from | Attribution and terms |
 |---|---|---|
-| Disney Lorcana | none with [`lorcana/`](../lorcana)'s catalog (its own downloads, see its README); with `--source lorcast`, `cards.lorcast.io` (Lorcast's digital `normal` rendition, 488×681 AVIF) | Card images from Lorcast. Disney Lorcana is © Disney and Ravensburger, used under the Ravensburger Community Code Policy. The image host publishes no rate limit; the API asks for 50–100 ms between requests. |
+| Disney Lorcana | none with [`cards/lorcana/`](../cards/lorcana)'s catalog (its own downloads, see its README); with `--source lorcast`, `cards.lorcast.io` (Lorcast's digital `normal` rendition, 488×681 AVIF) | Card images from Lorcast. Disney Lorcana is © Disney and Ravensburger, used under the Ravensburger Community Code Policy. The image host publishes no rate limit; the API asks for 50–100 ms between requests. |
 | Riftbound | Riot's Sanity CDN (`imageLarge`, a 744 px WebP rendition) | Card images from Riot Games. Riftbound is © Riot Games, under Riot's "Legal Jibber Jabber" fan content policy. |
 | Magic: The Gathering | Scryfall's `unique_artwork` bulk data and image CDN | Card images from Scryfall. Magic: The Gathering is © Wizards of the Coast; Scryfall provides its images under the Wizards Fan Content Policy and asks that the artist name and copyright are never cropped, covered or altered. Downloads are spaced 100 ms apart. |
 | One Piece | Limitless TCG and optcgapi.com | ONE PIECE CARD GAME © Eiichiro Oda/Shueisha, Toei Animation, Bandai Namco Entertainment Inc. Every available scan carries Bandai's SAMPLE watermark. |
@@ -174,7 +174,7 @@ The art this downloads belongs to each game's publisher. It is fetched to comput
 
 ## How it fits the engine
 
-The database keeps the exact eight-variant shape the engine's matcher reads (`engine/src/hashing.ts`). The hashing primitives live in one place, `lorcana/src/common/utils/imageHashing.ts`, so this CLI and the browser cannot drift. They need an `OffscreenCanvas`, which the CLI provides in Bun with [`canvas`](https://www.npmjs.com/package/canvas) (installed by `bun install`).
+The database keeps the exact eight-variant shape the engine's matcher reads (`engine/src/hashing.ts`). The hashing primitives live in one place, [`src/image-hashing.ts`](src/image-hashing.ts), so this CLI and the browser cannot drift. They need an `OffscreenCanvas`, which the CLI provides in Bun with [`canvas`](https://www.npmjs.com/package/canvas) (installed by `bun install`).
 
 To add a game, add one entry in `src/registry.ts` and one `listPrints` under `src/prints/`. No other file knows a game's name.
 

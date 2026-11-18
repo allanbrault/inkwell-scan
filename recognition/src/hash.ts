@@ -31,8 +31,8 @@ import {
   normalizeImageForHashing,
   rotateImageData,
   zoomImageData,
-} from '@inkwell/lorcana-toolkit/common/utils/imageHashing'
-import type { HashResult } from '@inkwell/lorcana-toolkit/common/utils/imageHashing'
+} from './image-hashing'
+import type { HashResult } from './image-hashing'
 
 import { encodeHashDatabase } from '@inkwell/scan-core/hash-db-binary'
 import { hashDatabasePath, packedDatabasePath, resolvePrintImagePath } from './paths'
@@ -54,7 +54,7 @@ export const DEFAULT_CONCURRENCY = 4
 let polyfillsInstalled = false
 
 /**
- * Lifted verbatim from the Lorcana generator. The transforms in imageHashing
+ * Lifted verbatim from the Lorcana generator. The transforms in image-hashing
  * need ImageData and OffscreenCanvas; node-canvas provides the latter and is
  * loaded lazily so importing this module stays cheap.
  */

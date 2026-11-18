@@ -13,7 +13,7 @@
     "detector",
     "engine",
     "vendor/*",
-    "lorcana",
+    "cards/lorcana",
     "recognition",
     "recognizer"
   ],
@@ -23,7 +23,7 @@
     "catalogs": "bun cards/src/cli.ts",
     "demo": "bun run --cwd demo dev",
     "demo:build": "bun run --cwd demo build",
-    "lorcana": "bun lorcana/src/cli.ts",
+    "lorcana": "bun cards/lorcana/src/cli.ts",
     "models": "bun demo/scripts/models.ts",
     "recognition": "bun recognition/src/cli.ts"
   }

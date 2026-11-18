@@ -19,6 +19,26 @@
         "typescript": "^5.9.3",
       },
     },
+    "cards/lorcana": {
+      "name": "@inkwell/lorcana-toolkit",
+      "version": "0.1.0",
+      "bin": {
+        "lorcana": "./src/cli.ts",
+      },
+      "dependencies": {
+        "@inkwell/card-recognition": "workspace:*",
+        "cli-progress": "^3.12.0",
+        "commander": "^14.0.2",
+        "sharp": "^0.33.5",
+        "thumbhash": "^0.1.1",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.3.14",
+        "@types/cli-progress": "^3.11.6",
+        "canvas": "^3.2.3",
+        "typescript": "^5.9.3",
+      },
+    },
     "demo": {
       "name": "@inkwell/scan-demo",
       "version": "0.1.0",
@@ -67,25 +87,6 @@
         "vite": "^7.3.6",
       },
     },
-    "lorcana": {
-      "name": "@inkwell/lorcana-toolkit",
-      "version": "0.1.0",
-      "bin": {
-        "lorcana": "./src/cli.ts",
-      },
-      "dependencies": {
-        "cli-progress": "^3.12.0",
-        "commander": "^14.0.2",
-        "sharp": "^0.33.5",
-        "thumbhash": "^0.1.1",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.3.14",
-        "@types/cli-progress": "^3.11.6",
-        "canvas": "^3.2.3",
-        "typescript": "^5.9.3",
-      },
-    },
     "recognition": {
       "name": "@inkwell/card-recognition",
       "version": "0.1.0",
@@ -94,7 +95,6 @@
       },
       "dependencies": {
         "@inkwell/game-catalogs": "workspace:*",
-        "@inkwell/lorcana-toolkit": "workspace:*",
         "@inkwell/scan-core": "workspace:*",
         "commander": "^14.0.2",
         "sharp": "^0.33.5",
@@ -262,7 +262,7 @@
 
     "@inkwell/game-catalogs": ["@inkwell/game-catalogs@workspace:cards"],
 
-    "@inkwell/lorcana-toolkit": ["@inkwell/lorcana-toolkit@workspace:lorcana"],
+    "@inkwell/lorcana-toolkit": ["@inkwell/lorcana-toolkit@workspace:cards/lorcana"],
 
     "@inkwell/scan-core": ["@inkwell/scan-core@workspace:engine"],
 

@@ -8,7 +8,7 @@ import {
   hashImageData,
   hashImageDataDetailed,
   normalizeImageForHashing,
-} from './imageHashing';
+} from './image-hashing';
 
 /** Plain-object ImageData (Node path — no OffscreenCanvas needed). */
 function makeImageData(width: number, height: number, pixel: (x: number, y: number) => [number, number, number, number]): ImageData {

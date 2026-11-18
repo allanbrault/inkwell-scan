@@ -48,7 +48,7 @@ Which model each game uses (`bun run models list`; `bun run models fetch --only 
 | `mtg` | `recog-lorcana-8h-24201bcd` (zero-shot) | 0.6, 0.05 | card | quad warp |
 | `yugioh` | `recog-lorcana-8h-24201bcd` (zero-shot) | 0.6, 0.05 | card | quad warp |
 
-- For Lorcana, build the catalog with [`lorcana/`](../lorcana/README.md) (see the repository README's benchmark notes), then `bun run recognition prints lorcana`.
+- For Lorcana, build the catalog with [`cards/lorcana/`](../cards/lorcana/README.md) (see the repository README's benchmark notes), then `bun run recognition prints lorcana`.
 - For Pokémon, join reprints of one artwork into one group afterwards, as in [section 6](#6-adding-a-new-set-later): `recog/.venv/bin/python recog/art_reprints.py --game pokemon --bank ../demo/public/pokemon/card_embeddings.v2.bin`.
 - Another game can use any released model zero-shot: without a released rule for the game, `bank.py --release` says so and uses tau 0.6, delta 0.05 and the game's own grouping.
 - A new set later: fetch its cards and art, then re-run `index.py` and `bank.py --release`.

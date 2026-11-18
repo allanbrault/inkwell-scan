@@ -18,7 +18,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { HashMode } from '@inkwell/lorcana-toolkit/common/utils/imageHashing'
+import { HashMode } from './image-hashing'
 
 import {
   buildReverseIndexes,

@@ -16,7 +16,7 @@
  *
  * Adding a future game means one entry in registry.ts and one `listPrints`.
  */
-import type { HashMode } from '@inkwell/lorcana-toolkit/common/utils/imageHashing'
+import type { HashMode } from './image-hashing'
 
 /**
  * Every game that can be recognized: CatalogGameId plus lorcana, minus the

@@ -5,7 +5,7 @@
  * It uses the exact same hash functions as the browser/worker to ensure
  * 100% hash compatibility.
  *
- * The hash functions come from ../common/utils/imageHashing, the same module
+ * The hash functions come from @inkwell/card-recognition/image-hashing, the module
  * the browser engine hashes with. The ImageData/OffscreenCanvas polyfills are
  * installed by installPolyfills(), invoked before hashing, which keeps
  * node-canvas lazily loaded even though the commander factory is imported
@@ -34,7 +34,7 @@ import {
   HashMode,
   DEFAULT_HASH_SIZE,
   hashImageDataDetailed
-} from '../common/utils/imageHashing';
+} from '@inkwell/card-recognition/image-hashing';
 
 // ==================================================
 // POLYFILLS FOR NODE/BUN ENVIRONMENT

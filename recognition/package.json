@@ -20,6 +20,7 @@
     "./registry": "./src/registry.ts",
     "./download": "./src/download.ts",
     "./hash": "./src/hash.ts",
+    "./image-hashing": "./src/image-hashing.ts",
     "./prints/*": "./src/prints/*.ts"
   },
   "scripts": {
@@ -28,7 +29,6 @@
   },
   "dependencies": {
     "@inkwell/game-catalogs": "workspace:*",
-    "@inkwell/lorcana-toolkit": "workspace:*",
     "@inkwell/scan-core": "workspace:*",
     "commander": "^14.0.2",
     "sharp": "^0.33.5"

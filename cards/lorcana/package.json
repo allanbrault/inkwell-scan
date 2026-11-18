@@ -7,7 +7,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/allanbrault/inkwell-scan.git",
-    "directory": "lorcana"
+    "directory": "cards/lorcana"
   },
   "type": "module",
   "bin": {
@@ -25,6 +25,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@inkwell/card-recognition": "workspace:*",
     "cli-progress": "^3.12.0",
     "commander": "^14.0.2",
     "sharp": "^0.33.5",
