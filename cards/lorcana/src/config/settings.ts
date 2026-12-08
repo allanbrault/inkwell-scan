@@ -60,6 +60,7 @@ export interface LorcanaSettings {
     cardErrata: string;
     cardClones: string;
     coconutCards: string;
+    coconutImageOverrides: string;
   };
 
   // Ravensburger catalog API (public, unauthenticated)
@@ -118,6 +119,7 @@ function buildSettings(): LorcanaSettings {
       cardErrata: path.join(configDir, 'card-errata.json'),
       cardClones: path.join(configDir, 'card-clones.json'),
       coconutCards: path.join(configDir, 'coconut-cards.json'),
+      coconutImageOverrides: path.join(configDir, 'coconut-image-overrides.json'),
     },
 
     // The catalog is public: one unauthenticated GET per language.

@@ -13,17 +13,27 @@ keep: on a real Base Set card the answer jumped between the reprints, each a
 new registration, and often landed on an English-only one.
 
 Here two prints are the same artwork when the catalog gives them the same name
-and illustrator, they are in DIFFERENT sets, and their art windows match: ORB
-features on the window, a RANSAC homography, at least --inliers inliers. Same
-artwork scores 80-1000, another drawing of the same Pokémon by the same artist
-under 10 (Base Set vs Legendary Collection Mewtwo). Within one set the same
-drawing is a variant on purpose (a rainbow or gold secret rare, a WOTC holo
-and its non-holo twin): another colour, another price, which the camera does
-see, so those stay apart; colour cannot tell them from reprints (a holo
-pattern moves it as much as a recolour). Nor may a chain join them: a Double
-Rare, its full-art Ultra Rare and its gold Hyper Rare all match the same
-Prismatic Evolutions reprint, so matches are merged strongest first and never
-into a group that already holds a print of the same set.
+and illustrator, they are in DIFFERENT sets, and their art windows match
+(`same_picture`): ORB features on the window, a RANSAC homography with at
+least --inliers inliers, AND the whole window agreeing once aligned by it:
+the inliers spread over it (`MIN_COVER`), its edges correlate
+(`MIN_STRUCTURE`) and its colours did not move (`MAX_RECOLOUR`). Inliers
+alone are not enough. Ken Sugimori draws a Pokémon's official pose and many
+cards put that same figure on another background (Nuzleaf sm7-13 / ex2-49,
+Turtwig sm5-6 / dp1-103): 80-150 inliers, all on the figure. A shiny, rainbow
+or gold print and a Trainer Gallery outline print recolour the same drawing
+(Paldean Fates' shinies, Dusk Mane Necrozma's rainbow, Urshifu's gold
+outline): hundreds of inliers, another card to the camera and the price. Up to
+2026-12 those passed on inliers and ~450 groups mixed two pictures. Within one
+set the same drawing is a variant on purpose (a rainbow or gold secret rare, a
+WOTC holo and its non-holo twin), so those stay apart whatever the window
+says. Nor may a chain join them: a Double Rare, its full-art Ultra Rare and its
+gold Hyper Rare all match the same Prismatic Evolutions reprint, so matches
+are merged strongest first and never into a group that already holds a print
+of the same set, unless that set is a promo series, a trainer kit or a deck
+(`collection_sets`: a stamped and an unstamped promo, a Trainer in both
+halves of a kit, are one picture). art_groups_audit.py re-checks the groups a bank already has
+with the same rule (a merge made by an older rule is never undone here).
 
 Holo scans are the hard case: the foil texture hides the drawing from ORB
 (Base Set vs Base Set 2 Chansey scores 34, Magneton 10), while a different
@@ -31,6 +41,12 @@ drawing of the same card can reach 20-30 (Floragato's full art). So the low
 bar (--reprint-inliers) applies only between a set and the sets that reprint
 it wholesale (`REPRINT_SETS`), where the name alone is near-proof; a pair
 there with too few features to compare (a plain Energy) counts as the same.
+`name_proof` extends that to Japan's originals of Base Set, Jungle, Fossil and
+Team Rocket (`JAPANESE_ORIGINALS`: TCGplayer's holo photos prove little, so
+the pair must also not be `refuted`) and to WOTC's basic Energies, one drawing
+per type in every set (`BASIC_ENERGY_SETS`). The illustrator guard below
+applies to these too: Base Set 2's Electrode reprints Base Set's (Kinebuchi),
+not Jungle's (Arita), whose catalog scan shows the same picture by mistake.
 A reprint set takes each card from ONE of its sources, so a group never holds
 two of them (Base Set's Haunter and Fossil's are different drawings, and
 Legendary Collection reprints Fossil's). Matching art windows are merged into one group,
@@ -45,14 +61,16 @@ decks and High Class packs, so left alone every one of them is a rival of its
 twin in the accept margin and an English scan flips to the Japanese print.
 Each Japanese row is therefore compared with its --neighbours nearest bank
 rows of the SAME NAME in another set (the embedding picks the candidates, the
-art window decides), Western or Japanese. With no illustrator to vouch for the
-pair the bar is higher, --neighbour-inliers: two Japanese cards share their
-name bar and frame, so two DIFFERENT drawings of one Pokémon score 40-75 there
-(a real twin: 300-1000), and one such bridge chained three Volcarona artworks
-into a group. Measured on the 26k Japanese rows, of the merges that could be
-checked against the Western illustrators 29% were wrong at 40-60 inliers, 8%
-at 60-80, 4% at 80-100 and 0.3% above. And whatever the score, a merge is
-refused when it would put two different known illustrators in one group.
+art window decides), Western or Japanese, with --neighbour-inliers as the bar.
+On inliers alone that bar had to be high: two Japanese cards share their name
+bar and frame, so two DIFFERENT drawings of one Pokémon score 40-75 (a real
+twin: 300-1000), and of the inlier-only merges that could be checked against
+the Western illustrators 29% were wrong at 40-60, 8% at 60-80, 4% at 80-100.
+The whole-window check refuses those whatever their inliers (the frame is
+outside the window, and the background disagrees), so the bar is the same as
+--inliers, and the twin a high bar missed (a plain Trainer: 22-38 inliers)
+gets in. And whatever the score, a merge is refused when it would put two
+different known illustrators in one group.
 
 A daily card update has the art of the NEW prints
 only, so it runs `--last N --fetch-missing` after bank_update.py appended N
@@ -72,6 +90,7 @@ import re
 import unicodedata
 import urllib.request
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -99,11 +118,70 @@ REPRINT_SETS = {
     },
 }
 
+# Japan's originals of the first WOTC sets, card for card (one name, one drawing each,
+# Japan first). Their TCGplayer photos are holo shots that ORB and the window check can
+# rarely prove (Base Set Charizard / jp-577031: structure 0.36), so like REPRINT_SETS the
+# name is the proof, with the low bar, and the pair must not be `refuted`. Later sets
+# (Gym, Neo, e-Card) split and regroup Japan's sets and reuse names for other drawings
+# (Gym Heroes' three Brock's Onix, Neo Genesis' two Chikorita): those go by picture.
+JAPANESE_ORIGINALS = {
+    "pokemon": {
+        "jp-g23721": "base1",   # Expansion Pack
+        "jp-g23740": "base1",   # Expansion Pack (No Rarity Symbol)
+        "jp-g23722": "base2",   # Pokemon Jungle
+        "jp-g23723": "base3",   # Mystery of the Fossils
+        "jp-g23724": "base5",   # Rocket Gang
+    },
+}
+
+# WOTC's basic Energies: one drawing per type (Keiji Kinebuchi) in every set that prints
+# them, with no set symbol, so the camera cannot tell them apart and the scan of one is
+# closer to another set's than to its own 1st Edition row. Too plain for ORB (no
+# features), so the name is the proof between these sets.
+BASIC_ENERGY_SETS = {
+    "pokemon": {"base1", "base4", "gym1", "gym2", "neo1", "jp-g23721", "jp-g23740"},
+}
+BASIC_ENERGY_NAMES = {f"{kind}energy" for kind in ("grass", "fire", "water", "lightning", "psychic", "fighting")}
+
+
+def name_proof(game: str, set_a: str | None, set_b: str | None, key_a: str, key_b: str) -> str | None:
+    """Why two prints of the same name are the same drawing without a picture check:
+    'reprint-set' (REPRINT_SETS), 'japanese-original' (JAPANESE_ORIGINALS) or
+    'basic-energy' (BASIC_ENERGY_SETS); None when only the picture can tell."""
+    if key_a != key_b or not set_a or not set_b or set_a == set_b:
+        return None
+    reprints = REPRINT_SETS.get(game, {})
+    if set_a in reprints.get(set_b, ()) or set_b in reprints.get(set_a, ()):
+        return "reprint-set"
+    originals = JAPANESE_ORIGINALS.get(game, {})
+    if originals.get(set_a) == set_b or originals.get(set_b) == set_a or (
+            set_a in originals and originals.get(set_a) == originals.get(set_b)):
+        return "japanese-original"
+    energy = BASIC_ENERGY_SETS.get(game, set())
+    if key_a in BASIC_ENERGY_NAMES and set_a in energy and set_b in energy:
+        return "basic-energy"
+    return None
+
+
+_COLLECTION = re.compile(r"promo|trainer kit|\bdecks?\b|starter", re.IGNORECASE)
+
+
+def collection_sets(sets: list[dict]) -> set[str]:
+    """Sets that list one drawing twice without it being a variant: promo series (a
+    stamped and an unstamped Professor's Research), trainer kits and decks (a Trainer in
+    both halves). Two prints of one of these may share an art group; two prints of any
+    other set never do (a holo and its non-holo twin, a rainbow and a gold secret rare)."""
+    return {s["code"] for s in sets if _COLLECTION.search(s.get("name", "")) or s["code"].startswith("tk-")}
+
 
 def name_of(name: str) -> str:
     """A card name as both catalogs agree on it: TCGdex's "Poké Ball", "Fire Energy" and
-    "Boss's Orders" are TCGplayer's "Poke Ball", "Basic Fire Energy" and "Boss's Orders [Ghetsis] (GYM)"."""
-    plain = unicodedata.normalize("NFKD", name).casefold()
+    "Boss's Orders" are TCGplayer's "Poke Ball", "Basic Fire Energy" and "Boss's Orders [Ghetsis] (GYM)".
+    Base Set's "Nidoran♂" is Legendary Collection's "Nidoran ♂" and TCGplayer's "Nidoran M"
+    (and never "Nidoran♀"), Base Set's "Impostor Professor Oak" Celebrations' "Imposter
+    Professor Oak" (the price matcher's nameKey has the same rules)."""
+    plain = unicodedata.normalize("NFKD", name).casefold().replace("♂", " m").replace("♀", " f")
+    plain = re.sub(r"\bimposter\b", "impostor", plain)
     plain = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", " ", plain)
     key = "".join(ch for ch in plain if ch.isalnum())
     return key.removeprefix("basic") or key
@@ -114,26 +192,132 @@ def sanitize(print_id: str) -> str:
     return sanitize_print_id(print_id)
 
 
-def features(path: Path):
-    image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-    if image is None:
-        return None
-    window = cv2.resize(cv2.resize(image, (400, 560))[WINDOW], (700, 470))
-    keypoints, descriptors = _orb.detectAndCompute(window, None)
-    if descriptors is None or len(keypoints) < 8:
-        return None
-    return np.float32([k.pt for k in keypoints]), descriptors
+SIZE = (700, 470)
 
 
-def inliers(a, b) -> int:
-    pairs = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(a[1], b[1], k=2)
+@lru_cache(maxsize=512)
+def _window(path: str) -> np.ndarray | None:
+    image = cv2.imread(path, cv2.IMREAD_COLOR)
+    return None if image is None else cv2.resize(cv2.resize(image, (400, 560))[WINDOW], SIZE)
+
+
+class Art:
+    """A scan's ORB features on its art window (None: too few to compare). The colour
+    window itself is re-read when a comparison needs it (a few hundred stay cached): the
+    whole Pokémon catalog's would not fit in memory."""
+
+    def __init__(self, path: Path, window: np.ndarray):
+        self.path = str(path)
+        keypoints, descriptors = _orb.detectAndCompute(cv2.cvtColor(window, cv2.COLOR_BGR2GRAY), None)
+        self.features = None if descriptors is None or len(keypoints) < 8 else (
+            np.float32([k.pt for k in keypoints]), descriptors)
+
+    @property
+    def window(self) -> np.ndarray:
+        return _window(self.path)
+
+
+def features(path: Path) -> Art | None:
+    """The art window of the scan at `path`; None when it cannot be read."""
+    window = _window(str(path))
+    return None if window is None else Art(path, window)
+
+
+# What else a matching window must show, besides the inlier bar, to be the same picture
+# (`compare`). Picked on ~90 pairs of the Pokémon bank checked by eye (2026-12-02): the
+# same drawing in another frame or scan scores cover 0.13-0.68, structure 0.41-0.99 and
+# recolour 0-0.21 (0.30 for one Japanese web-era reprint); a Ken Sugimori figure on
+# another background, another drawing of a Trainer or a gold outline print fails cover
+# (0.01-0.17) or structure (0.08-0.47), and a shiny, rainbow or gold recolour of the
+# same drawing fails recolour (0.27-0.90).
+MIN_COVER = 0.12      # the inliers' convex hull over the window
+MIN_STRUCTURE = 0.40  # edges of the whole aligned window
+MAX_RECOLOUR = 0.25   # share of the aligned window whose chroma moved by more than 20
+MAX_RECOLOUR_CLOSE = 0.45  # the same, for prints whose embeddings are within 0.7 (`same_picture`)
+
+
+def _gradient(gray: np.ndarray) -> np.ndarray:
+    blurred = cv2.GaussianBlur(gray.astype(np.float32), (0, 0), 3)
+    return cv2.magnitude(cv2.Sobel(blurred, cv2.CV_32F, 1, 0), cv2.Sobel(blurred, cv2.CV_32F, 0, 1))
+
+
+def compare(a: Art, b: Art, bar: int = 8) -> dict:
+    """ORB inliers between two art windows and, once aligned by their homography, how much
+    of the window agrees: `cover` (the inliers' convex hull over the window), `structure`
+    (correlation of the edges over the whole overlap) and `recolour` (the share of the
+    overlap whose Lab a/b chroma differs by more than 20, each window centred on its own
+    mean, so a scan's colour cast is not a difference but a shiny or gold recolour is)."""
+    if a.features is None or b.features is None:
+        return {"inliers": -1}
+    pairs = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(a.features[1], b.features[1], k=2)
     good = [m for m, n in (p for p in pairs if len(p) == 2) if m.distance < 0.75 * n.distance]
     if len(good) < 8:
-        return 0
-    src = a[0][[m.queryIdx for m in good]]
-    dst = b[0][[m.trainIdx for m in good]]
-    _, mask = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
-    return int(mask.sum()) if mask is not None else 0
+        return {"inliers": 0}
+    src = a.features[0][[m.queryIdx for m in good]]
+    dst = b.features[0][[m.trainIdx for m in good]]
+    homography, mask = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
+    if mask is None or homography is None:
+        return {"inliers": 0}
+    kept = mask.ravel().astype(bool)
+    out = {"inliers": int(kept.sum()), "cover": 0.0, "structure": 0.0, "recolour": 1.0}
+    if out["inliers"] < max(bar, 8):  # not worth aligning
+        return out
+    out["cover"] = float(cv2.contourArea(cv2.convexHull(src[kept]))) / (SIZE[0] * SIZE[1])
+    try:
+        back = np.linalg.inv(homography)
+    except np.linalg.LinAlgError:
+        return out
+    warped = cv2.warpPerspective(b.window, back, SIZE)
+    valid = cv2.warpPerspective(np.full(b.window.shape[:2], 255, np.uint8), back, SIZE) > 200
+    if valid.mean() < 0.3:
+        return out
+    ga = _gradient(cv2.cvtColor(a.window, cv2.COLOR_BGR2GRAY))[valid]
+    gb = _gradient(cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY))[valid]
+    if ga.std() > 0 and gb.std() > 0:
+        out["structure"] = float(np.corrcoef(ga, gb)[0, 1])
+    la = cv2.cvtColor(cv2.GaussianBlur(a.window, (0, 0), 6), cv2.COLOR_BGR2LAB).astype(np.float32)[..., 1:][valid]
+    lb = cv2.cvtColor(cv2.GaussianBlur(warped, (0, 0), 6), cv2.COLOR_BGR2LAB).astype(np.float32)[..., 1:][valid]
+    la -= la.mean(0)
+    lb -= lb.mean(0)
+    out["recolour"] = float((np.linalg.norm(la - lb, axis=1) > 20).mean())
+    return out
+
+
+def same_picture(m: dict, bar: int, cosine: float | None = None) -> bool:
+    """`compare`'s verdict: enough inliers, spread over the window, and the whole aligned
+    window agreeing in edges and in colour. With the two prints' embedding cosine at 0.7
+    or closer the colour may move more (MAX_RECOLOUR_CLOSE): a TCGplayer photo of a
+    Japanese card renders colour its own way (0.26-0.41 against the Western scan), while
+    every shiny / rainbow / gold recolour checked by eye sat under 0.6 cosine."""
+    limit = MAX_RECOLOUR_CLOSE if cosine is not None and cosine >= 0.7 else MAX_RECOLOUR
+    return (m["inliers"] >= bar and m.get("cover", 0) >= MIN_COVER
+            and m.get("structure", 0) >= MIN_STRUCTURE and m.get("recolour", 1) <= limit)
+
+
+def refuted(m: dict, cosine: float) -> bool:
+    """Evidence of two DIFFERENT pictures, from a `compare` made with bar 8 and the two
+    prints' embedding cosine. Weaker than the reverse of `same_picture` on purpose: a
+    Japanese card photographed by TCGplayer (foil, glare, its own colour rendering) next to
+    a Western scan often proves nothing either way (Hitmonchan base1-7 / jp-575607: cover
+    0.08, structure 0.37; Pikachu bw1-115 / jp-600820: recolour 0.41). So:
+    - embeddings at 0.7 or closer: never refuted (every wrong pair checked by eye sat
+      under 0.65, plain Energies aside; same-picture photo pairs sit at 0.72-0.85);
+    - nothing matches at all (under 8 inliers) and the embeddings disagree (< 0.6);
+    - the inliers sit on one spot (cover < 0.05) or the aligned edges disagree
+      (structure < 0.30): another background around one figure, another drawing;
+    - the colours moved (recolour over MAX_RECOLOUR) and the embeddings disagree
+      (< 0.5): a shiny, rainbow or gold print of the drawing sat at 0.07-0.47, a
+      vintage Japanese holo photographed next to its Western scan at 0.51-0.6."""
+    if m["inliers"] < 0 or cosine >= 0.7:
+        return False                      # nothing to compare (a plain Energy), or vouched for
+    if m["inliers"] < 8:
+        return cosine < 0.6
+    return (m.get("structure", 0) < 0.30 or m.get("cover", 0) < 0.05
+            or (m.get("recolour", 1) > MAX_RECOLOUR and cosine < 0.5))
+
+
+def inliers(a: Art, b: Art) -> int:
+    return compare(a, b)["inliers"]
 
 
 def main() -> None:
@@ -141,10 +325,10 @@ def main() -> None:
     ap.add_argument("--game", default="pokemon")
     ap.add_argument("--bank", type=Path, help="default: data/<game>/recognition/card_embeddings.bin")
     ap.add_argument("--image-dir", type=Path, help="default: the recognition image root's <game>/")
-    ap.add_argument("--inliers", type=int, default=40)
+    ap.add_argument("--inliers", type=int, default=25, help="the inlier bar of same_picture")
     ap.add_argument("--reprint-inliers", type=int, default=10, help="the bar between REPRINT_SETS pairs")
     ap.add_argument("--neighbours", type=int, default=6, help="same-name bank neighbours tried per Japanese row")
-    ap.add_argument("--neighbour-inliers", type=int, default=80, help="the bar for those pairs (no illustrator to check)")
+    ap.add_argument("--neighbour-inliers", type=int, default=25, help="the inlier bar for those pairs (same_picture checks the rest)")
     ap.add_argument("--any-name", type=float, default=0.9, help="cosine above which a Japanese row's nearest rows are tried whatever their name")
     ap.add_argument("--last", type=int, help="only the last N bank rows (what bank_update.py just added)")
     ap.add_argument("--fetch-missing", action="store_true", help="download a compared scan that is not on disk")
@@ -155,30 +339,42 @@ def main() -> None:
     bank_path = args.bank or data_root() / args.game / "recognition" / "card_embeddings.bin"
     image_dir = args.image_dir or image_root() / args.game
     bank = bankio.read_bank(bank_path)
-    cards = json.loads((data_root() / args.game / "output" / "cards.json").read_text())["cards"]
+    catalog = json.loads((data_root() / args.game / "output" / "cards.json").read_text())
+    cards = catalog["cards"]
+    collections = collection_sets(catalog.get("sets", []))
     row_of = {p: i for i, p in enumerate(bank.print_ids)}
+    first_row: dict[str, int] = {}
+    for i, p in enumerate(bank.print_ids):
+        first_row.setdefault(p, i)
+
+    def cosine(p: str, q: str) -> float:
+        """Of the two prints' own scans (their first rows). Not their extra rows: some
+        sources show one print's scan for its reprint too (art_groups_audit.py)."""
+        return float(bank.vectors[first_row[p]] @ bank.vectors[first_row[q]])
 
     set_of = {card["id"]: card["setCode"] for card in cards}
     image_url = {card["id"]: card.get("imageLarge") for card in cards}
     subjects = set(bank.print_ids[-args.last:]) if args.last else None
     clusters: dict[tuple[str, str], list[str]] = defaultdict(list)
+    key_of = {card["id"]: name_of(card["name"]) for card in cards}
     for card in cards:
         if subjects is not None:
             break
         if card.get("artist") and card["id"] in row_of:
-            clusters[(card["name"].casefold(), card["artist"].casefold())].append(card["id"])
-    # Within the wholesale reprint sets the name is enough to compare (Trainers and
-    # Energies often have no illustrator in the catalog).
+            clusters[(key_of[card["id"]], card["artist"].casefold())].append(card["id"])
+    # Between the sets `name_proof` vouches for, the name is enough to compare (Trainers and
+    # Energies often have no illustrator in the catalog, Japan's cards never have one).
     reprints = REPRINT_SETS.get(args.game, {})
-    family = set(reprints) | {code for sources in reprints.values() for code in sources}
+    family = (set(reprints) | {code for sources in reprints.values() for code in sources}
+              | set(JAPANESE_ORIGINALS.get(args.game, {})) | set(JAPANESE_ORIGINALS.get(args.game, {}).values())
+              | BASIC_ENERGY_SETS.get(args.game, set()))
     for card in cards:
         if subjects is None and card["setCode"] in family and card["id"] in row_of:
-            clusters[(card["name"].casefold(), "")].append(card["id"])
+            clusters[(key_of[card["id"]], "")].append(card["id"])
     clusters = {k: list(dict.fromkeys(v)) for k, v in clusters.items() if len(v) > 1}
 
-    def is_reprint(a: str, b: str) -> bool:
-        sa, sb = set_of[a], set_of[b]
-        return sa in reprints.get(sb, ()) or sb in reprints.get(sa, ())
+    def proof(a: str, b: str) -> str | None:
+        return name_proof(args.game, set_of.get(a), set_of.get(b), key_of.get(a, ""), key_of.get(b, ""))
 
     art = list(bank.meta.get("artGroups") or bank.groups)
     groups = [int(g) for g in bank.groups]
@@ -232,15 +428,25 @@ def main() -> None:
                 a, b = feats[ids[x]], feats[ids[y]]
                 if set_of[ids[x]] == set_of[ids[y]]:
                     continue
-                reprint = is_reprint(ids[x], ids[y])
-                if a is None or b is None:
-                    if reprint:
+                why = proof(ids[x], ids[y])
+                if a is None or b is None or a.features is None or b.features is None:
+                    if why:
                         candidates.append((ids[x], ids[y], 0))
                     continue
                 compared += 1
-                n = inliers(a, b)
-                if n >= (args.reprint_inliers if reprint else args.inliers):
-                    candidates.append((ids[x], ids[y], n))
+                cos = cosine(ids[x], ids[y])
+                m = compare(a, b, 8 if why else args.inliers)
+                # A set `name_proof` vouches for: the name is near-proof, a holo scan hides the
+                # drawing from ORB and moves its colour, so the low bar alone (and, for Japan's
+                # photos, no evidence against). Anywhere else the whole window must agree: same
+                # name + illustrator is also a shared figure on another background (Ken
+                # Sugimori's) or a shiny / rainbow / gold recolour.
+                if why:
+                    ok = m["inliers"] >= args.reprint_inliers and (why != "japanese-original" or not refuted(m, cos))
+                else:
+                    ok = same_picture(m, args.inliers, cos)
+                if ok:
+                    candidates.append((ids[x], ids[y], m["inliers"]))
 
     # Japan's cards (or, with --last, the rows just added): each one's same-name neighbours.
     japanese = 0
@@ -274,9 +480,15 @@ def main() -> None:
                 continue
             compared += 1
             japanese += 1
-            n = inliers(a, b)
-            if n >= args.neighbour_inliers:
-                candidates.append((p, q, n))
+            why, cos = proof(p, q), cosine(p, q)
+            m = compare(a, b, 8 if why else args.neighbour_inliers)
+            if why:
+                ok = (m["inliers"] < 0 or m["inliers"] >= args.reprint_inliers) and (
+                    why != "japanese-original" or not refuted(m, cos))
+            else:
+                ok = same_picture(m, args.neighbour_inliers, cos)
+            if ok:
+                candidates.append((p, q, m["inliers"]))
     if japanese:
         print(f"{japanese} same-name neighbour pairs compared")
 
@@ -296,7 +508,7 @@ def main() -> None:
         if ra == rb:
             continue
         joined = sets_in[ra] | sets_in[rb]
-        if sets_in[ra] & sets_in[rb] or any(len(joined & sources) > 1 for sources in reprints.values()):
+        if (sets_in[ra] & sets_in[rb]) - collections or any(len(joined & sources) > 1 for sources in reprints.values()):
             refused += 1
             continue
         # Two drawings by two illustrators are two artworks, however the windows scored:
@@ -322,6 +534,10 @@ def main() -> None:
         r = find(i)
         to_group[r] = min(to_group.get(r, groups[i]), groups[i])
     new_groups = [to_group[find(i)] for i in range(len(groups))]
+    if args.last:
+        # Only the new rows: the others' groups may be kept apart from their art groups on purpose.
+        kept = len(groups) - args.last
+        new_groups[:kept] = groups[:kept]
 
     print(f"{len(clusters)} name+artist clusters, {compared} pairs compared, {len(merged)} merges, "
           f"{refused} refused (a second print of one set), {other_artist} refused (another illustrator)")
@@ -334,7 +550,10 @@ def main() -> None:
         return
     bank.groups = np.asarray(new_groups, dtype=np.int64)
     bank.meta["artGroups"] = new_art
-    bank.meta["artReprints"] = {"rule": "same name + illustrator, ORB art-window homography", "inliers": args.inliers}
+    bank.meta["artReprints"] = {
+        "rule": "same name + illustrator, ORB art-window homography, whole aligned window (cover, structure, recolour)",
+        "inliers": args.inliers, "cover": MIN_COVER, "structure": MIN_STRUCTURE, "recolour": MAX_RECOLOUR, "recolourClose": MAX_RECOLOUR_CLOSE,
+    }
     size = bankio.write_bank(bank_path, bank)
     print(f"wrote {bank_path} ({size} bytes)")
 

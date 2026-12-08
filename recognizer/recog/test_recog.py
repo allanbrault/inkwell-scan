@@ -22,7 +22,7 @@ from common import INPUT_H, INPUT_W, WARP_H, WARP_W, art_signature, to_model_inp
 from data import KIND_CLEAN, KIND_NEG, KIND_REAL, PKSampler
 from realcrops import RealCrops, calibrate_grid, decide
 from bank import apply_grouping
-from bank_update import extend_identity_groups
+from bank_update import extend_identity_groups, join_groups
 from common import Index
 from identity import identity_groups, rule_for
 from index import group_prints
@@ -297,6 +297,12 @@ class Identity(unittest.TestCase):
         self.assertEqual(list(back.groups), list(named.groups))
         self.assertEqual(back.meta["artGroups"], [0, 1, 2, 3])
 
+    def test_bank_update_keeps_the_groups_it_is_given(self):
+        rows = np.eye(4, dtype=np.float32)
+        added = np.stack([rows[1], rows[3]])
+        # The corrected partition (0 and 1 are one art) survives, and a same-art print joins it.
+        self.assertEqual(join_groups(rows[:3], added, [5, 5, 7], 0.985), ([5, 5, 7, 5, 8], 1))
+
     def test_bank_update_extends_identity_groups(self):
         old = Bank(np.eye(3, 4, dtype=np.float32), ["a", "a-alt", "b"], ["a", "a-alt", "b"], np.array([0, 0, 1]),
                    {"grouping": {"mode": "name"}, "artGroups": [0, 1, 2]})
@@ -448,6 +454,112 @@ class Training(unittest.TestCase):
             self.assertEqual(len(set(clean)), 4)
         again = list(PKSampler(DS(), p=4, k=3, render_prob=0.5, steps=3, seed=0, start_step=1))
         self.assertEqual(again, batches[1:])     # resuming replays the same stream
+
+
+def _drawing(seed: int, h: int = 235, w: int = 350) -> np.ndarray:
+    """A colourful, feature-rich stand-in for a card's art window."""
+    rng = np.random.default_rng(seed)
+    img = np.zeros((h, w, 3), np.uint8)
+    for _ in range(60):
+        c = tuple(int(v) for v in rng.integers(0, 255, 3))
+        x, y = int(rng.integers(0, w)), int(rng.integers(0, h))
+        cv2.circle(img, (x, y), int(rng.integers(5, 30)), c, -1)
+        cv2.line(img, (x, y), (int(rng.integers(0, w)), int(rng.integers(0, h))), c, 2)
+    return img
+
+
+def _framed(window: np.ndarray, frame=(40, 200, 220)) -> np.ndarray:
+    card = np.full((560, 400, 3), frame, np.uint8)
+    card[50:285, 25:375] = window
+    return card
+
+
+class ArtReprintRule(unittest.TestCase):
+    """art_reprints.same_picture: the whole aligned window decides, not inliers alone."""
+
+    def setUp(self):
+        from art_reprints import features
+        self.dir = Path(tempfile.mkdtemp())
+        self.features = features
+
+    def art(self, name: str, card: np.ndarray):
+        path = self.dir / f"{name}.png"
+        cv2.imwrite(str(path), card)
+        return self.features(path)
+
+    def verdict(self, a, b):
+        from art_reprints import compare, same_picture
+        m = compare(a, b, 25)
+        return same_picture(m, 25), m
+
+    def test_the_same_drawing_in_another_frame_and_scan_is_the_same_picture(self):
+        drawing = _drawing(1)
+        rescan = cv2.convertScaleAbs(drawing, alpha=0.9, beta=12)        # another scan's contrast
+        same, m = self.verdict(self.art("a", _framed(drawing)), self.art("b", _framed(rescan, frame=(200, 200, 200))))
+        self.assertTrue(same, m)
+
+    def test_a_recolour_of_the_same_drawing_is_not(self):
+        drawing = _drawing(2)
+        hsv = cv2.cvtColor(drawing, cv2.COLOR_BGR2HSV)
+        hsv[..., 0] = (hsv[..., 0].astype(int) + 60) % 180                # a shiny: every hue turned
+        shiny = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+        same, m = self.verdict(self.art("a", _framed(drawing)), self.art("b", _framed(shiny)))
+        self.assertGreater(m["inliers"], 25)                              # the drawing matches...
+        self.assertFalse(same, m)                                         # ...the picture does not
+
+    def test_one_figure_on_another_background_is_not(self):
+        figure = _drawing(3, 120, 120)
+        a, b = _drawing(4), _drawing(5)
+        a[60:180, 115:235] = figure
+        b[60:180, 115:235] = figure
+        same, m = self.verdict(self.art("a", _framed(a)), self.art("b", _framed(b)))
+        self.assertGreater(m["inliers"], 25)
+        self.assertFalse(same, m)
+
+
+class ArtNameKeys(unittest.TestCase):
+    def test_names_the_catalogs_spell_apart_share_a_key(self):
+        from art_reprints import name_of
+        self.assertEqual(name_of("Nidoran♂"), name_of("Nidoran ♂"))
+        self.assertEqual(name_of("Nidoran♂"), name_of("Nidoran M"))
+        self.assertNotEqual(name_of("Nidoran♂"), name_of("Nidoran♀"))
+        self.assertEqual(name_of("Imposter Professor Oak"), name_of("Impostor Professor Oak"))
+        self.assertEqual(name_of("Basic Fire Energy"), name_of("Fire Energy"))
+
+    def test_name_proofs(self):
+        from art_reprints import name_proof
+        self.assertEqual(name_proof("pokemon", "base4", "base1", "electrode", "electrode"), "reprint-set")
+        self.assertEqual(name_proof("pokemon", "jp-g23740", "base1", "charizard", "charizard"), "japanese-original")
+        self.assertEqual(name_proof("pokemon", "gym2", "neo1", "waterenergy", "waterenergy"), "basic-energy")
+        self.assertIsNone(name_proof("pokemon", "neo1", "base1", "pikachu", "pikachu"))      # another drawing
+        self.assertIsNone(name_proof("pokemon", "jp-g23725", "gym1", "brocksonix", "brocksonix"))
+
+
+class ArtGroupsAudit(unittest.TestCase):
+    """art_groups_audit.apply: a corrected assignment rewrites the bank's groups by print id."""
+
+    def test_apply_splits_joins_and_keeps_unlisted_prints(self):
+        import argparse
+        from art_groups_audit import apply
+        ids = ["a", "b", "c", "a", "d", "e", "f"]          # rows 0 and 3: print a and its extra row
+        art = [1, 1, 1, 1, 2, 3, 1]                         # f: added after the check, in group 1
+        vectors = np.eye(len(ids), 8, dtype=np.float32)
+        with tempfile.TemporaryDirectory() as tmp:
+            bank_path = Path(tmp) / "bank.bin"
+            write_bank(bank_path, Bank(vectors, ids, ids, np.asarray(art), {"artGroups": art}))
+            corrected = Path(tmp) / "corrected.json"
+            # a, b stay; c leaves them and joins d; e is alone.
+            corrected.write_text(json.dumps({"rule": {}, "assignment": {"a": "a", "b": "a", "c": "c", "d": "c"}}))
+            apply(argparse.Namespace(game="pokemon", bank=bank_path, corrected=corrected, dry_run=False))
+            out = read_bank(bank_path)
+            g = dict(zip(range(len(ids)), out.meta["artGroups"]))
+            self.assertEqual(g[0], g[3])                    # a print's rows never part
+            self.assertEqual(g[0], g[1])                    # a, b
+            self.assertEqual(g[2], g[4])                    # c joined d
+            self.assertNotEqual(g[0], g[2])                 # c left a
+            self.assertEqual(g[6], g[0])                    # f stays with its group's first listed print
+            self.assertNotIn(g[5], {g[0], g[2]})            # e untouched
+            self.assertEqual(list(out.groups), out.meta["artGroups"])   # an art-level bank: groups follow
 
 
 if __name__ == "__main__":

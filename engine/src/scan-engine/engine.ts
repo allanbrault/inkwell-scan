@@ -19,10 +19,21 @@
  * The workers are created by the caller (`ScanEngineWorkers`): a web app uses
  * scan-core's own (workers.ts), a browser extension can wrap them in shims
  * that fetch their assets elsewhere.
+ *
+ * "Which printing is it?" (print-choice.ts) is opt-in per game
+ * (`setPrintChoice`, off by default): with it on, the recognizer posts each
+ * read's same-picture peers, the tracker tallies them per track, and a named
+ * ScanTrack carries its `artGroup` and, when its reads cannot tell the prints
+ * of its picture apart, a `printChoice` (its cardId / printId stay the
+ * representative). A track the reads narrowed to one print is named by that
+ * print, with `voted` keeping the vote's own name. With it off, nothing of
+ * this is computed, posted or published.
  */
 import { CARD_BACK_FAILURE } from '../card-back';
 import type { BoundingBox, Detection, DetectorExperiments, Point, WorkerOutMessage } from '../detection-types';
 import { createDetectorStats, type DetectorStats } from '../debug-metrics';
+import { isEmbeddingConfirm, type EmbeddingConfirm } from '../embedding-bank';
+import { parsePrintChoiceRule, printChoiceOf, type PrintCandidate, type PrintChoice, type PrintChoiceRule } from '../print-choice';
 import type { EmbeddingBankVariant } from '../game-assets';
 import { coveredShare } from '../occlusion-mask';
 import type { RecognizerEngine } from '../recognizer-engine';
@@ -112,6 +123,20 @@ export interface Recognition {
   score?: number;
   /** Its best score against the game's card backs, when the game has any. */
   backScore?: number;
+  /** The learned recognizer's matched picture group (the bank's `artGroups`), when it named a card. */
+  artGroup?: number;
+  /** Only under `setPrintChoice`: the prints of that group scored on this read (print-choice.ts). */
+  artPeers?: PrintCandidate[];
+}
+
+export type { PrintCandidate, PrintChoice, PrintChoiceReason, PrintChoiceRule } from '../print-choice';
+
+/** How a game's tracks ask which printing they are (`setPrintChoice`). */
+export interface PrintChoiceOptions {
+  /** "Always ask for reprints": every print of the group left after the language narrowing, with or without the bank's rule. */
+  alwaysAsk?: boolean;
+  /** Keep only the best language tier of the print preference ranks (false: the scan language is automatic). Default true. */
+  narrowLanguage?: boolean;
 }
 
 /** One recognition this scan ran: what was sent, and what came back. */
@@ -140,6 +165,12 @@ export interface ScanTrack {
   cardBack?: boolean;
   /** This scan's detection of the card (crop coordinates, `imageData` included). */
   detection: Detection;
+  /** Only under `setPrintChoice`, on a named track: the picture group of its tallied reads. */
+  artGroup?: number;
+  /** Only under `setPrintChoice`: the reads leave several prints of that picture (cardId / printId are the representative). */
+  printChoice?: PrintChoice;
+  /** Only under `setPrintChoice`, when the reads narrowed the track to another print than the vote's: the vote's own name. */
+  voted?: { cardId: string; printId: string | null };
 }
 
 export interface ScanResult {
@@ -158,10 +189,18 @@ export interface ScanOptions {
 }
 
 type RecognizerMessage =
-  | { type: 'status'; status: string; detectionId?: string; success?: boolean; details?: { reason?: string; stage?: string; message?: string; score?: number; backScore?: number } }
-  | { type: 'recognized_card'; detectionId: string; cardId: string; printId?: string; distance: number; score?: number; margin?: number; backScore?: number }
+  | { type: 'status'; status: string; detectionId?: string; success?: boolean; confirm?: unknown; printChoice?: unknown; details?: { reason?: string; stage?: string; message?: string; score?: number; backScore?: number } }
+  | { type: 'recognized_card'; detectionId: string; cardId: string; printId?: string; distance: number; score?: number; margin?: number; backScore?: number; artGroup?: number; artPeers?: unknown }
   | { type: 'error'; message: string; error?: string; detectionId?: string }
   | { type: string; detectionId?: string };
+
+/** A worker's artPeers, kept only when every entry is well formed. */
+function peersOf(value: unknown): PrintCandidate[] | null {
+  if (!Array.isArray(value)) return null;
+  const ok = value.every((peer) => typeof peer === 'object' && peer !== null &&
+    typeof peer.printId === 'string' && typeof peer.cardId === 'string' && typeof peer.score === 'number');
+  return ok ? (value as PrintCandidate[]).map(({ printId, cardId, score }) => ({ printId, cardId, score })) : null;
+}
 
 /** The numeric scores a recognizer answer carries, when it carries them. */
 function scores(from: { score?: unknown; backScore?: unknown }): Pick<Recognition, 'score' | 'backScore'> {
@@ -239,6 +278,14 @@ export class ScanEngine {
   private recognizerKind: RecognizerEngine | null = null;
   /** Per game, the preferred printing among reprints of one artwork (setPrintPreference). */
   private printRanks = new Map<string, Record<string, number>>();
+  /** Per game, whether its tracks ask which printing they are (setPrintChoice); absent: off. */
+  private printChoices = new Map<string, Required<PrintChoiceOptions>>();
+  /** Games set_print_choice was posted for, to the current recognition worker. */
+  private postedPrintChoice = new Set<string>();
+  /** The loaded bank's near-tie rule (from its `ready`). */
+  private printChoiceRule: PrintChoiceRule | null = null;
+  /** The print preference ranks as maps, for printChoiceOf. */
+  private rankMaps = new WeakMap<Record<string, number>, Map<string, number>>();
   private readonly workers: ScanEngineWorkers;
   private readonly tuning: ScanTuning;
   private readonly experiments: DetectorExperiments;
@@ -347,6 +394,7 @@ export class ScanEngine {
     // Tracks hold another game's card ids.
     if (this.game !== game) this.tracker.clear();
     this.game = game;
+    this.tracker.printChoice = this.printChoices.has(game);
     if (how.recognizer !== this.recognizerKind) this.startRecognizer(how.recognizer);
     else if (changed && this.loadedGame === game) this.loadedGame = null; // another bank of the same game
     if (this.loadedGame === game && this.loadingGame === null) return Promise.resolve();
@@ -380,6 +428,36 @@ export class ScanEngine {
     if (this.game === game) this.postPrintPreference(game);
   }
 
+  /**
+   * Whether `game`'s tracks ask which printing they are when their reads
+   * cannot tell the prints of one picture apart (print-choice.ts), and how.
+   * Off by default, and off posts nothing: the scan is exactly what it was
+   * before the feature. Kept per game, and sent again whenever the
+   * recognition worker is restarted or reloads that game. The hash matcher
+   * names no prints and is never sent it.
+   */
+  setPrintChoice(game: string, on: boolean, options: PrintChoiceOptions = {}): void {
+    const was = this.printChoices.has(game);
+    if (!on && !was) return;
+    if (on) this.printChoices.set(game, { alwaysAsk: options.alwaysAsk ?? false, narrowLanguage: options.narrowLanguage ?? true });
+    else this.printChoices.delete(game);
+    if (this.game !== game) return;
+    if (was !== on) {
+      this.tracker.printChoice = on;
+      this.tracker.clearPrintTallies();
+    }
+    this.postPrintChoice(game);
+  }
+
+  private postPrintChoice(game: string): void {
+    if (this.recognizerKind !== 'embedding') return;
+    // Never posted for a game that was never turned on, so a worker that predates it is never sent it.
+    const on = this.printChoices.has(game);
+    if (!on && !this.postedPrintChoice.has(game)) return;
+    this.postedPrintChoice.add(game);
+    this.recognizer.postMessage({ command: 'set_print_choice', gameId: game, on });
+  }
+
   private postPrintPreference(game: string): void {
     // The hash worker names cards, not prints, and has no such command.
     if (this.recognizerKind !== 'embedding') return;
@@ -397,10 +475,13 @@ export class ScanEngine {
     if (replacing) this.recognizer.terminate();
     this.recognizerKind = kind;
     this.recognizer = this.workers.recognizer(kind);
+    this.postedPrintChoice = new Set();
     this.recognizer.onmessage = (event: MessageEvent<RecognizerMessage>) => this.onRecognizerMessage(event.data);
     if (!replacing) return;
 
     this.tracker.clear();
+    this.tracker.confirm = null;
+    this.printChoiceRule = null;
     this.loadedGame = null;
     this.lastInitFailure = null;
     for (const id of [...this.pendingRecognitions.keys()]) this.settleRecognition(id, { cardId: null, failure: 'recognizer_changed' });
@@ -415,14 +496,21 @@ export class ScanEngine {
     // The hash worker ignores bankVariant.
     this.recognizer.postMessage({ command: 'initialize', gameId: game, bankVariant: this.gameRecognizer.bankVariant });
     this.postPrintPreference(game);
+    this.postPrintChoice(game);
   }
 
-  /** The in-flight initialize settled: load the wanted game next, or release the waiters. */
-  private onInitialized(error: Error | null): void {
+  /**
+   * The in-flight initialize settled: load the wanted game next, or release
+   * the waiters. `confirm`: the loaded bank's first-name rule, from the
+   * worker's `ready` (the hash worker's never carries one).
+   */
+  private onInitialized(error: Error | null, confirm: EmbeddingConfirm | null = null, printChoice: PrintChoiceRule | null = null): void {
     const finished = this.loadingGame;
     this.loadingGame = null;
     // A failed load leaves the worker without a usable database.
     this.loadedGame = error ? null : finished;
+    this.tracker.confirm = error ? null : confirm;
+    this.printChoiceRule = error ? null : printChoice;
     this.lastInitFailure = error && finished ? { game: finished, at: Date.now(), error } : null;
     if (this.game !== null && this.game !== finished) {
       this.initialize(this.game);
@@ -439,7 +527,7 @@ export class ScanEngine {
   private onRecognizerMessage(data: RecognizerMessage): void {
     if (data.type === 'status' && 'status' in data) {
       if (data.status === 'ready') {
-        if (this.loadingGame !== null) this.onInitialized(null);
+        if (this.loadingGame !== null) this.onInitialized(null, isEmbeddingConfirm(data.confirm) ? data.confirm : null, parsePrintChoiceRule(data.printChoice));
         return;
       }
       if (data.detectionId && (data.status === 'cleaning_failed' || data.status === 'recognition_failed' ||
@@ -453,7 +541,14 @@ export class ScanEngine {
       return;
     }
     if (data.type === 'recognized_card' && 'cardId' in data) {
-      this.settleRecognition(data.detectionId, { cardId: data.cardId, printId: data.printId ?? null, distance: data.distance, ...scores(data) });
+      this.settleRecognition(data.detectionId, {
+        cardId: data.cardId,
+        printId: data.printId ?? null,
+        distance: data.distance,
+        ...scores(data),
+        ...(typeof data.artGroup === 'number' ? { artGroup: data.artGroup } : {}),
+        ...this.peersFor(data.artPeers),
+      });
       return;
     }
     if (data.type === 'error' && 'message' in data) {
@@ -466,6 +561,13 @@ export class ScanEngine {
       return;
     }
     this.onWorkerMessage(data);
+  }
+
+  /** A recognition's artPeers, only while the current game asks which printing (a stray field is dropped). */
+  private peersFor(value: unknown): Pick<Recognition, 'artPeers'> {
+    if (this.game === null || !this.printChoices.has(this.game)) return {};
+    const peers = peersOf(value);
+    return peers ? { artPeers: peers } : {};
   }
 
   private settleRecognition(detectionId: string, value: Recognition): void {
@@ -575,36 +677,63 @@ export class ScanEngine {
       tracks.forEach((track, index) => this.latest.set(track, detections[index]!));
       const recognitions: ScanRecognition[] = [];
       const picked = new Set(this.tracker.pick(tracks, budget ?? recognitionBudget, focus));
+      const settle = (track: Track, result: Recognition) =>
+        this.tracker.settle(track, result.cardId, result.printId, result.failure === CARD_BACK_FAILURE, { score: result.score, group: result.artGroup, peers: result.artPeers });
+      // Under the bank's `confirm` rule a track is one vote per scan, whole
+      // frame and zoom together: the first name needs reads IN A ROW, and a
+      // card only the zoom can read would otherwise alternate a rejection and
+      // an answer forever (and a card both read would count one frame twice).
+      // So a whole-frame read that names nothing waits for the zoom's answer,
+      // which replaces it, and a track the whole frame read is not zoomed.
+      const oneVote = this.tracker.confirm !== null;
+      const zoomedTracks = new Set(zooms.map((zoom) => zoom.track));
+      const held = new Map<Track, Recognition>();
+      const read = new Set<Track>();
       await Promise.all(
         tracks.map(async (track, index) => {
           if (!picked.has(track)) return;
           const { sent, result, durationMs } = await this.recognizeTracked(withOccluders(detections[index]!, detections));
-          this.tracker.settle(track, result.cardId, result.printId, result.failure === CARD_BACK_FAILURE);
           recognitions.push({ ...result, trackId: track.id, detection: sent, zoomed: false, durationMs });
+          if (oneVote && zoomedTracks.has(track) && result.cardId === null && result.failure !== CARD_BACK_FAILURE) {
+            held.set(track, result);
+            return;
+          }
+          settle(track, result);
+          if (oneVote) read.add(track);
         }),
       );
 
       // Zoomed second looks, one at a time (the detector takes one frame at a time).
       for (const zoom of zooms) {
-        if (!this.tracker.tracks.includes(zoom.track) || zoom.track.cardId !== null || zoom.track.back) continue;
+        const fallback = held.get(zoom.track);
+        held.delete(zoom.track);
+        if (!this.tracker.tracks.includes(zoom.track) || zoom.track.cardId !== null || zoom.track.back || read.has(zoom.track)) {
+          if (fallback) settle(zoom.track, fallback);
+          continue;
+        }
         this.tracker.zoomed(zoom.track);
         const local = { x: zoom.center.x - zoom.rect.x, y: zoom.center.y - zoom.rect.y };
         const zoomed = await this.detect(zoom.data.buffer as ArrayBuffer, zoom.rect.width, zoom.rect.height, 10);
         const hit = zoomed
           .filter((detection) => containsPoint(detection.bbox, local))
           .sort((a, b) => a.bbox.width * a.bbox.height - b.bbox.width * b.bbox.height)[0];
-        if (!hit) continue;
+        if (!hit) {
+          if (fallback) settle(zoom.track, fallback);
+          continue;
+        }
         const { sent, result, durationMs } = await this.recognizeTracked(withOccluders(hit, zoomed));
-        this.tracker.settle(zoom.track, result.cardId, result.printId, result.failure === CARD_BACK_FAILURE);
+        settle(zoom.track, result);
         recognitions.push({ ...result, trackId: zoom.track.id, detection: sent, zoomed: true, durationMs });
       }
+      for (const [track, result] of held) settle(track, result);
       const t2 = performance.now();
 
+      const choice = this.game !== null ? this.printChoices.get(this.game) : undefined;
       const views: ScanTrack[] = this.tracker.tracks.flatMap((track) => {
         const detection = this.latest.get(track);
         // A track not seen this scan keeps its last detection (MISSES_TO_DROP).
         if (!detection) return [];
-        return [{
+        const view: ScanTrack = {
           id: track.id,
           bbox: track.bbox,
           ...(track.quad ? { quad: track.quad } : {}),
@@ -613,12 +742,43 @@ export class ScanEngine {
           tried: track.attempts > 0,
           cardBack: track.back,
           detection,
-        }];
+        };
+        return [choice ? this.withPrintChoice(view, track, choice) : view];
       });
       return { tracks: views, recognitions, timings: { detectMs: t1 - t0, recognizeMs: t2 - t1 } };
     });
     this.busy = job.catch(() => {});
     return job;
+  }
+
+  /** A named track's view under setPrintChoice: its group, and its print choice or the print its reads narrowed it to. */
+  private withPrintChoice(view: ScanTrack, track: Track, options: Required<PrintChoiceOptions>): ScanTrack {
+    const tally = track.printTally ?? null;
+    if (track.cardId === null || !tally) return view;
+    const representative = track.printId ?? track.cardId;
+    const ranks = this.game !== null ? this.printRanks.get(this.game) : undefined;
+    let rankMap: Map<string, number> | null = null;
+    if (ranks) {
+      rankMap = this.rankMaps.get(ranks) ?? new Map(Object.entries(ranks));
+      this.rankMaps.set(ranks, rankMap);
+    }
+    const outcome = printChoiceOf({
+      representative,
+      tally,
+      ranks: rankMap,
+      narrowLanguage: options.narrowLanguage,
+      rule: this.printChoiceRule,
+      alwaysAsk: options.alwaysAsk,
+    });
+    const named: ScanTrack = { ...view, artGroup: tally.group };
+    if (outcome.printChoice) return { ...named, printChoice: outcome.printChoice };
+    if (outcome.printId === representative) return named;
+    return {
+      ...named,
+      cardId: outcome.cardId ?? track.cardId,
+      printId: outcome.printId,
+      voted: { cardId: track.cardId, printId: track.printId },
+    };
   }
 
   /** Worker-lifetime detector counters (debug panels), a copy. */

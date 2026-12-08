@@ -24,6 +24,8 @@ const payload: TcgdexPayload = {
       types: ['Fire'],
       stage: 'Stage2',
       illustrator: 'PLANETA Mochizuki',
+      dexId: [6],
+      regulationMark: 'G',
       set: { id: 'sv01', name: 'Scarlet & Violet' },
     },
     {
@@ -35,6 +37,7 @@ const payload: TcgdexPayload = {
       category: 'Trainer',
       types: null,
       illustrator: 'Ryo Ueda',
+      trainerType: 'Item',
       set: { id: 'sv01', name: 'Scarlet & Violet' },
     },
     {
@@ -63,6 +66,7 @@ const payload: TcgdexPayload = {
       releaseDate: '2023-03-31',
       logo: 'https://assets.tcgdex.net/en/sv/sv01/logo',
       tcgOnline: 'SVI',
+      serie: { id: 'sv', name: 'Scarlet & Violet' },
       cardCount: { official: 198, total: 258 },
     },
     { id: 'sve', name: 'Energies', releaseDate: '2023-03-31', logo: null, cardCount: { official: 8, total: 8 } },
@@ -110,7 +114,7 @@ describe('normalizePokemonCard', () => {
     expect(card.colors).toEqual(['fire'])
     expect(card.subtypes).toEqual(['Stage2'])
     expect(card.number).toBe('025')
-    expect(card.extra).toEqual({ hp: 330 })
+    expect(card.extra).toEqual({ hp: 330, dexId: ['6'], regulationMark: 'G' })
     expect(card.cost).toBeUndefined()
   })
 
@@ -118,7 +122,7 @@ describe('normalizePokemonCard', () => {
     const trainer = normalizePokemonCard(payload.cards[1]!)
     if (typeof trainer === 'string') throw new Error('unexpected skip')
     expect(trainer.colors).toEqual([])
-    expect(trainer.extra).toBeUndefined()
+    expect(trainer.extra).toEqual({ trainerType: 'Item' })
 
     const energy = normalizePokemonCard(payload.cards[2]!)
     if (typeof energy === 'string') throw new Error('unexpected skip')
@@ -164,7 +168,9 @@ describe('normalizePokemon', () => {
       cardCount: 2,
       aliases: ['SVI'],
       iconUrl: 'https://assets.tcgdex.net/en/sv/sv01/logo.webp',
+      series: 'Scarlet & Violet',
     })
+    expect(Object.keys(file.sets[1]!)).not.toContain('series')
     // No PTCG Live abbreviation upstream -> no aliases key.
     expect(Object.keys(file.sets[1]!)).not.toContain('aliases')
     // No logo upstream -> no iconUrl key at all.

@@ -40,7 +40,7 @@ import type { EmbeddingBankVariant } from './game-assets';
 import { findEmbeddingBank, type RecognizerEngine } from './recognizer-engine';
 import { RecognitionProposalStore, type RecognitionProposal } from './recognition-proposals';
 import { DEFAULT_SCANNER_PROFILE, type ScannerProfile } from './scanner-profiles';
-import { ScanEngine, type ScanRecognition, type ScanTrack, type ScanTuning } from './scan-engine/engine';
+import { ScanEngine, type PrintChoice, type PrintChoiceOptions, type ScanRecognition, type ScanTrack, type ScanTuning } from './scan-engine/engine';
 import { SCAN_CORE_WORKERS } from './scan-engine/workers';
 import type { DetectionPipelineEntry, RecognitionSubstageState } from './useCardRecognizer';
 
@@ -80,6 +80,13 @@ export interface UseScanEngineOptions {
    * supplies the ranks). Null or absent: whichever print matched.
    */
   printPreference?: Record<string, number> | null;
+  /**
+   * Ask which printing a card is when its reads cannot tell the prints of its
+   * picture apart (ScanEngine.setPrintChoice): true or the options turn it on
+   * for this game, false turns it off. Absent: never touched (off by default),
+   * so a surface that does not use it scans exactly as before.
+   */
+  printChoice?: boolean | PrintChoiceOptions | null;
 }
 
 /** Where the last scan's time went, in milliseconds (the scanner's timings readout). */
@@ -101,6 +108,10 @@ export interface RecognizedCardEntry {
   cardId: string;
   timestamp: number;
   detectionId: string;
+  /** Only under `printChoice`: the track's print, picture group and print choice (ScanTrack's). */
+  printId?: string | null;
+  artGroup?: number;
+  printChoice?: PrintChoice;
 }
 
 export interface UseScanEngineResult {
@@ -334,6 +345,14 @@ export function useScanEngine(
     engine?.setPrintPreference(gameId, printPreference);
   }, [engine, gameId, printPreference]);
 
+  const printChoice = options.printChoice;
+  const printChoiceKey = printChoice === undefined ? undefined : JSON.stringify(printChoice);
+  useEffect(() => {
+    if (!engine || printChoiceKey === undefined) return;
+    const value = JSON.parse(printChoiceKey) as boolean | PrintChoiceOptions | null;
+    engine.setPrintChoice(gameId, Boolean(value), typeof value === 'object' && value !== null ? value : {});
+  }, [engine, gameId, printChoiceKey]);
+
   const clear = useCallback(() => {
     epochRef.current++;
     engineRef.current?.reset();
@@ -377,7 +396,13 @@ export function useScanEngine(
     const context = canvas.getContext('2d', { willReadFrequently: true });
     const seenExternal = new Set<string>();
 
-    const record = (recognitions: ScanRecognition[], idOf: (recognition: ScanRecognition) => string, votedOf: (recognition: ScanRecognition) => string | null) => {
+    /**
+     * `votedOf`: the card the vote named for the recognition's track, what the
+     * recognizer answers when it agrees; `trackOf`: that track, whose cardId
+     * is what is reported (under `printChoice`, a print the reads narrowed the
+     * vote's name to).
+     */
+    const record = (recognitions: ScanRecognition[], idOf: (recognition: ScanRecognition) => string, votedOf: (recognition: ScanRecognition) => string | null, trackOf?: (recognition: ScanRecognition) => ScanTrack | undefined) => {
       if (recognitions.length === 0) return;
       const now = Date.now();
       const source = recognizerLabel(live.current.recognizer, live.current.bank);
@@ -389,15 +414,25 @@ export function useScanEngine(
         const named = isAllowed(recognition.cardId) ? recognition.cardId : null;
         pipeline.delete(id);
         pipeline.set(id, pipelineEntry(pipelineRef.current.get(id), id, recognition, named, source, now));
+        const track = trackOf?.(recognition);
+        const reported = track?.voted ? track.cardId : voted;
         if (named !== null) {
           // The proposal is the crop that named the card: only when this frame's
           // answer is the voted one, so a lost challenger never lends its pixels.
           if (named === voted) {
             proposalsRef.current.recordDispatch(recognition.detection, now);
-            proposalsRef.current.resolve(recognition.detection.id, named, now);
+            proposalsRef.current.resolve(recognition.detection.id, reported ?? named, now);
           }
         }
-        if (isAllowed(voted) && named === voted) confirmed.push({ cardId: voted, timestamp: now, detectionId: id });
+        if (isAllowed(reported) && named === voted) {
+          confirmed.push({
+            cardId: reported,
+            timestamp: now,
+            detectionId: id,
+            ...(track?.artGroup !== undefined ? { printId: track.printId, artGroup: track.artGroup } : {}),
+            ...(track?.printChoice ? { printChoice: track.printChoice } : {}),
+          });
+        }
       }
       while (pipeline.size > MAX_PIPELINE_ENTRIES) pipeline.delete(pipeline.keys().next().value!);
       pipelineRef.current = pipeline;
@@ -475,8 +510,16 @@ export function useScanEngine(
       if (stopped || epoch !== epochRef.current) return true;
       setTimings({ captureMs, ...result.timings, recognitions: result.recognitions.length, width, height });
 
-      const voted = new Map(result.tracks.map((track) => [track.id, track.cardId]));
-      record(result.recognitions, (recognition) => trackDetectionId(recognition.trackId), (recognition) => voted.get(recognition.trackId) ?? null);
+      const byId = new Map(result.tracks.map((track) => [track.id, track]));
+      record(
+        result.recognitions,
+        (recognition) => trackDetectionId(recognition.trackId),
+        (recognition) => {
+          const track = byId.get(recognition.trackId);
+          return track ? (track.voted?.cardId ?? track.cardId) : null;
+        },
+        (recognition) => byId.get(recognition.trackId),
+      );
       setTracks(result.tracks);
       setDetections(result.tracks.map((track) => toSource(track.detection, trackDetectionId(track.id), scale)));
       setDetectionCardMap(() => {

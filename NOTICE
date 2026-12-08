@@ -13,6 +13,12 @@ engine/src/embedding-bank.ts (chooseLook) and engine/src/embedding-crop.ts
 https://github.com/ryangswe/riftsight-vision
 Copyright 2026 Raymond Yang, licensed under the Apache License, Version 2.0.
 
+cards/src/sources/pokedex.ts is generated from PokéAPI's species names,
+https://github.com/PokeAPI/pokeapi (data/v2/csv/pokemon_species_names.csv),
+Copyright (c) 2013-2023 Paul Hallett and PokéAPI contributors, licensed under
+the BSD 3-Clause License. Pokémon and Pokémon character names are trademarks
+of Nintendo.
+
 detector/datagen/render/models/generic-hand/left.glb and right.glb are the
 WebXR generic hand meshes from @webxr-input-profiles/assets 1.0.19,
 https://www.npmjs.com/package/@webxr-input-profiles/assets

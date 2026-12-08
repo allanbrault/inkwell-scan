@@ -12,6 +12,7 @@ import {
   generateCardId,
   processAllCards,
   extractVariantFullImages,
+  applyCoconutImageOverrides,
   extractCoconutImages,
   extractFoilMasks,
   getImageExtensions,
@@ -327,3 +328,39 @@ describe('getImageExtensions', () => {
     expect(getImageExtensions('both')).toEqual(['.jpg', '.webp']);
   });
 });
+
+describe('applyCoconutImageOverrides', () => {
+  const catalog = () => [{
+    id: 'coconut-017',
+    assets: [
+      { kind: 'full' as const, url: 'https://cdn/017_aaaa.jpg', hash: 'aaaa' },
+      { kind: 'thumbnail' as const, url: 'https://cdn/017_bbbb.jpg', hash: 'bbbb' },
+      { kind: 'settings' as const, url: 'https://cdn/017_cccc.jpg', hash: 'cccc' },
+    ],
+  }];
+  const overrides = {
+    '017': { replaces: '017_aaaa.jpg', files: { full: '017_1111.jpg', thumbnail: '017_2222.jpg' } },
+  };
+
+  test('swaps listed kinds for local files while the catalog serves the replaced image', () => {
+    const entries = catalog();
+    const result = applyCoconutImageOverrides(entries, overrides, '/src-img');
+    expect(result).toEqual({ applied: ['017'], stale: [] });
+    const [full, thumb, settings] = entries[0]!.assets;
+    expect(full!.url).toBe('file:///src-img/coconut/en/full/017_1111.jpg');
+    expect(thumb!.url).toBe('file:///src-img/coconut/en/thumbnail/017_2222.jpg');
+    expect(settings!.url).toBe('https://cdn/017_cccc.jpg'); // no file → catalog image
+    // dedup hash stays the catalog's so other locales still collapse onto EN
+    expect(full!.hash).toBe('aaaa');
+    // manifest value keeps the catalog naming → a new ?v= tag and a normal archive
+    expect(manifestValue(full!.url)).toBe('017_1111.jpg');
+  });
+
+  test('stops applying (and reports stale) once the catalog serves a new image', () => {
+    const entries = catalog();
+    entries[0]!.assets[0]!.url = 'https://cdn/017_dddd.jpg';
+    const result = applyCoconutImageOverrides(entries, overrides, '/src-img');
+    expect(result).toEqual({ applied: [], stale: ['017'] });
+    expect(entries[0]!.assets[0]!.url).toBe('https://cdn/017_dddd.jpg');
+  });
+})

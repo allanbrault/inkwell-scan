@@ -41,7 +41,7 @@ export function catalogDataRoot(): string {
 
 /**
  * Machine-local drives a pipeline prefers when they are mounted, by purpose
- * ('cdnMirror', 'recognitionImages'), read from `external-drives.json` beside
+ * ('cdnMirror', 'recognitionImages', 'cardArchive'), read from `external-drives.json` beside
  * this package's `src/`. The file is a local setting, not code: a checkout
  * without it uses no external drive and keeps everything under `data/`.
  */

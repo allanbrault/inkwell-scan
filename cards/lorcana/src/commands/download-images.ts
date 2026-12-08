@@ -13,6 +13,7 @@ import fs from 'fs/promises';
 import fscb from 'fs';
 import path from 'path';
 import { createHash } from 'crypto';
+import { pathToFileURL } from 'url';
 import sharp from 'sharp';
 import type { Command } from 'commander';
 import { loadSettings } from '../config/settings';
@@ -330,6 +331,7 @@ export async function executeDownloadImagesCommand(args: string[]): Promise<void
 
   const settings = loadSettings();
   await loadImageManifest(settings.paths.processedDataDir);
+  const coconutImageOverrides = await loadCoconutImageOverrides(settings.configFiles.coconutImageOverrides);
   const GAME_ID = 'lorcana';
   const CARDS_OUTPUT_DIR = path.join(settings.paths.imageDir, 'cards');
   const SETS_OUTPUT_DIR = path.join(settings.paths.imageDir, 'sets');
@@ -667,6 +669,13 @@ export async function executeDownloadImagesCommand(args: string[]): Promise<void
       if (EXTERNAL_LANGUAGES.has(language)) continue;
       const rawCatalog = await loadRawCatalog(language);
       const coconutCards = extractCoconutImages(rawCatalog);
+      if (language === 'en') {
+        const { applied, stale } = applyCoconutImageOverrides(coconutCards, coconutImageOverrides, settings.paths.sourceImagesDir);
+        if (applied.length > 0) logger.info(`  Local coconut faces (coconut-image-overrides.json): ${applied.join(', ')}`);
+        for (const num of stale) {
+          logger.warn(`  Coconut ${num}: the catalog now serves a new image, remove its entry from coconut-image-overrides.json`);
+        }
+      }
 
       for (const entry of coconutCards) {
         for (const asset of entry.assets) {
@@ -811,6 +820,7 @@ function checkFileExists(basePath: string, format: 'jpg' | 'webp' | 'both'): boo
 async function checkImagesExist(cardsDir: string, setsDir: string, languages: Language[], format: 'jpg' | 'webp' | 'both', externalLanguages: Set<Language>, settings: ReturnType<typeof loadSettings>): Promise<Set<ImageType>> {
   const missingTypes = new Set<ImageType>();
   const imageDirRoot = settings.paths.imageDir;
+  const coconutImageOverrides = await loadCoconutImageOverrides(settings.configFiles.coconutImageOverrides);
   // Downloaded images compare against their manifest URL too, so a REVISED
   // card (new content hash in the source URL) re-enters the pipeline and gets
   // archived + refreshed. Derived thumbnails stay existence-only.
@@ -994,6 +1004,7 @@ async function checkImagesExist(cardsDir: string, setsDir: string, languages: La
         if (externalLanguages.has(lang)) continue;
         const rawCatalog = await loadRawCatalog(lang);
         const coconutCards = extractCoconutImages(rawCatalog);
+        if (lang === 'en') applyCoconutImageOverrides(coconutCards, coconutImageOverrides, settings.paths.sourceImagesDir);
         for (const entry of coconutCards) {
           for (const asset of entry.assets) {
             if (lang === 'en') {
@@ -1117,6 +1128,61 @@ export function extractCoconutImages(data: any): {
     if (id && assets.length > 0) out.push({ id, assets });
   }
   return out;
+}
+
+type CoconutImageEntry = ReturnType<typeof extractCoconutImages>[number];
+type CoconutAssetKind = CoconutImageEntry['assets'][number]['kind'];
+
+/** config/coconut-image-overrides.json entry, keyed by the 3-digit coconut number. */
+export interface CoconutImageOverride {
+  /** Catalog full-image filename this override replaces. Once the catalog serves another, it stops applying. */
+  replaces: string;
+  /** Replacement filenames under <sourceImagesDir>/coconut/en/<kind>/ (`<number>_<sha1>.jpg`). */
+  files: Partial<Record<CoconutAssetKind, string>>;
+  note?: string;
+}
+
+export async function loadCoconutImageOverrides(file: string): Promise<Record<string, CoconutImageOverride>> {
+  try {
+    const parsed = JSON.parse(await fs.readFile(file, 'utf-8'));
+    return (parsed?.cards ?? {}) as Record<string, CoconutImageOverride>;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw e;
+  }
+}
+
+/**
+ * Point the EN assets of revised coconut cards at committed local faces while
+ * the catalog still serves the stale image (`replaces`). Only the URL changes:
+ * the dedup `hash` stays the catalog's, so other locales serving that same
+ * stale file keep deduping onto the EN asset. Returns the numbers whose
+ * override no longer applies because the catalog moved on (remove those entries).
+ */
+export function applyCoconutImageOverrides(
+  entries: CoconutImageEntry[],
+  overrides: Record<string, CoconutImageOverride>,
+  sourceImagesDir: string,
+): { applied: string[]; stale: string[] } {
+  const applied: string[] = [];
+  const stale: string[] = [];
+  for (const entry of entries) {
+    const num = entry.id.replace(/^coconut-/, '');
+    const override = overrides[num];
+    if (!override) continue;
+    const full = entry.assets.find(a => a.kind === 'full');
+    if (!full || manifestValue(full.url) !== override.replaces) {
+      stale.push(num);
+      continue;
+    }
+    for (const asset of entry.assets) {
+      const file = override.files[asset.kind];
+      if (!file) continue;
+      asset.url = pathToFileURL(path.join(sourceImagesDir, 'coconut', 'en', asset.kind, file)).href;
+    }
+    applied.push(num);
+  }
+  return { applied, stale };
 }
 
 export function extractFoilMasks(data: any): { cardId: string; maskUrl: string; topMaskUrl: string | null }[] {

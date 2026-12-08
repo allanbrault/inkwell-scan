@@ -23,7 +23,9 @@
  * table, 4 of 8 on another.
  *
  * Identity is voted per track (HoverVote, one per track): the
- * first recognition names the card, a different answer needs two in a row
+ * first recognition names the card (or, under the bank's `confirm` rule, a
+ * run of agreeing ones, which keeps the track due on every scan until it
+ * names the card or breaks), a different answer needs two in a row
  * to replace it, and an unreadable frame changes nothing. The print (which
  * artwork of the card) is voted the same way inside the card, so another
  * print of the same card never resets the track. A track that is
@@ -34,8 +36,21 @@
  * but never names the track: `cardId` stays null and `back` says why. It is
  * scheduled like a named card (re-checked now and then, so a card turned face
  * up is noticed) and never zoomed.
+ *
+ * With `printChoice` on, each track also keeps a print tally
+ * (print-choice.ts): the per-print scores of its reads' same-picture group
+ * (`ReadDetails.peers`), for the engine to ask "which printing is it?". A read
+ * is folded in when it names the card the track shows or another print of the
+ * tallied group (or, before the first name, any accepted read: the confirm
+ * run's reads count), for the group that read matched; a read for another
+ * group starts the tally over, and a read naming a card of another picture (a
+ * challenger the vote has not switched to) is left out.
+ * Nothing else changes: a named card is re-checked at the usual cadence, which
+ * is what lets an ambiguous card's tally narrow while it lies still.
  */
 import type { BoundingBox as FrameRect, Point } from '../detection-types'
+import type { EmbeddingConfirm } from '../embedding-bank'
+import { addPrintRead, type PrintCandidate, type PrintTally } from '../print-choice'
 import { HoverVote } from './vote'
 
 export const MISSES_TO_DROP = 2
@@ -60,6 +75,16 @@ export interface TrackerOptions {
   recheckMs?: number
   /** The clock, ms (tests). */
   now?: () => number
+}
+
+/** What a recognition said beyond the card, for the vote's `confirm` rule. */
+export interface ReadDetails {
+  /** The match score. */
+  score?: number
+  /** The matched picture's group (the bank's `artGroups`). */
+  group?: number | null
+  /** The prints of that group scored on this read (print-choice.ts), folded into the tally under `printChoice`. */
+  peers?: readonly PrintCandidate[] | null
 }
 
 export interface TrackedDetection {
@@ -87,6 +112,8 @@ export interface Track {
   triedBox?: FrameRect
   triedAt?: number
   recheckAt?: number
+  /** Under `printChoice`: the per-print scores of the reads of the track's current group (null: none yet). */
+  printTally?: PrintTally | null
 }
 
 export function iou(a: FrameRect, b: FrameRect): number {
@@ -105,6 +132,10 @@ export function containsPoint(box: FrameRect, point: Point): boolean {
 
 export class Tracker {
   tracks: Track[] = []
+  /** The loaded bank's first-name rule (embedding-bank.ts `confirm`); null: the first accepted read names a card. */
+  confirm: EmbeddingConfirm | null = null
+  /** Keep a print tally per track (print-choice.ts). Off: no track ever has one. */
+  printChoice = false
   private scan = 0
   private nextId = 1
   private readonly recheckMs: number | undefined
@@ -158,7 +189,8 @@ export class Tracker {
     const due = (track: Track): number | null => {
       const since = track.lastTried < 0 ? Infinity : this.scan - track.lastTried
       if (track.cardId === null && !track.back) {
-        if (track.attempts < UNIDENTIFIED_FAST_ATTEMPTS) return 0
+        // A first name halfway through its run of agreeing reads (`confirm`) is read again at once.
+        if (track.attempts < UNIDENTIFIED_FAST_ATTEMPTS || track.vote.pendingVotes > 0) return 0
         return since >= UNIDENTIFIED_RETRY_EVERY ? 1 : null
       }
       if (this.recheckMs === undefined) return since >= RECHECK_EVERY ? 2 : null
@@ -190,12 +222,17 @@ export class Tracker {
    * plain recognition would name.
    */
   pickZoom(budget: number, focus?: Point): Track[] {
+    // Under a `confirm` rule, a first name whose run was last read by a zoom
+    // keeps the zoom until the run ends: with the zoom passed round, a card
+    // only the zoom can read would alternate a zoomed answer and a rejected
+    // whole-frame read and never be named. (No rule: never a run.)
+    const zoomRun = (track: Track) => (track.vote.pendingVotes > 0 && track.lastZoomed === track.lastTried ? 0 : 1)
     return this.tracks
       .filter((track) => track.cardId === null && !track.back && track.attempts > 0 && track.lastSeen === this.scan)
       .sort((a, b) => {
         const aFocus = focus !== undefined && containsPoint(a.bbox, focus) ? 0 : 1
         const bFocus = focus !== undefined && containsPoint(b.bbox, focus) ? 0 : 1
-        return aFocus - bFocus || a.lastZoomed - b.lastZoomed
+        return aFocus - bFocus || zoomRun(a) - zoomRun(b) || a.lastZoomed - b.lastZoomed
       })
       .slice(0, budget)
   }
@@ -207,9 +244,10 @@ export class Tracker {
   /**
    * Record a recognition attempt on a track (`printId`: the print the
    * recognizer matched, when it names one; `back`: the recognizer saw a card
-   * back, and `cardId` is ignored).
+   * back, and `cardId` is ignored; `details`: its score and picture group, which
+   * only the `confirm` rule reads).
    */
-  settle(track: Track, cardId: string | null, printId: string | null = null, back = false): void {
+  settle(track: Track, cardId: string | null, printId: string | null = null, back = false, details: ReadDetails = {}): void {
     track.attempts++
     track.lastTried = this.scan
     track.triedBox = { ...track.bbox }
@@ -220,9 +258,22 @@ export class Tracker {
     }
     const before = track.back ? BACK_KEY : track.cardId
     const read = back ? BACK_KEY : cardId
-    track.cardId = track.vote.push(back ? { kind: 'back' } : cardId ? { kind: 'card', cardId, printId } : { kind: 'unreadable' })
+    track.cardId = track.vote.push(
+      back ? { kind: 'back' } : cardId ? { kind: 'card', cardId, printId, score: details.score, group: details.group } : { kind: 'unreadable' },
+      this.confirm,
+    )
     track.printId = track.vote.shownPrint
     track.back = track.vote.back
+    // The read counts toward the track's print tally when it is a read of the
+    // track's picture: before the first name any accepted read (the confirm
+    // run's), after it a read naming the shown card or another print of the
+    // tallied group (without print preference ranks each read names its own
+    // print, and those are the reads that tell the prints apart); never a
+    // challenger of another picture.
+    if (this.printChoice && !back && cardId && details.peers && typeof details.group === 'number' &&
+        (track.cardId === null || track.cardId === cardId || details.group === track.printTally?.group)) {
+      track.printTally = addPrintRead(track.printTally ?? null, details.group, details.peers)
+    }
     const now = track.back ? BACK_KEY : track.cardId
     // A re-check that read another card, or a back (swapped or turned in
     // place): the vote needs a second read to switch, so take it on the next
@@ -235,6 +286,7 @@ export class Tracker {
     const track = this.tracks.find((candidate) => candidate.id === id)
     if (!track) return
     track.vote.reset()
+    track.printTally = null
     track.cardId = null
     track.printId = null
     track.back = false
@@ -248,5 +300,10 @@ export class Tracker {
 
   clear(): void {
     this.tracks = []
+  }
+
+  /** Drop every track's print tally (`printChoice` turned on or off, another rule). */
+  clearPrintTallies(): void {
+    for (const track of this.tracks) track.printTally = null
   }
 }

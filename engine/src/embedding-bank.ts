@@ -63,9 +63,47 @@
  * `Bank.meta` holds, so no writer change is needed. A value this reader does
  * not know is an error, never a silent fallback to another crop.
  *
+ * A third optional key tunes the scanners' per-track vote (scan-engine/vote.ts)
+ * rather than the match:
+ *
+ *   confirm        {sureTau, sureReads, weakReads}: the FIRST name of a tracked
+ *                  card needs a run of consecutive agreeing accepted reads,
+ *                  `sureReads` long when every read in it scored >= sureTau,
+ *                  else `weakReads`; a rejected read starts the run over.
+ *                  Absent: the first accepted read names the card at once.
+ *                  Other keys in it (`source`) are provenance and ignored.
+ *                  Unlike the crop keys, a rule this reader cannot read is
+ *                  ignored, not an error: without it the vote is the one every
+ *                  client ran before the key existed, so an installed client
+ *                  keeps loading a bank whose rule grew a shape it predates.
+ *
+ * A fourth optional key drives "which printing is it?" (print-choice.ts):
+ *
+ *   printChoice    {delta, minReads?, source?}: when a track's reads leave
+ *                  several prints of one same-picture group (`artGroups`)
+ *                  within `delta` of the best mean score (after at least
+ *                  `minReads` reads, default 1), the scanner asks which
+ *                  printing it is instead of naming the print preference's
+ *                  pick. Absent: the feature is inactive for the game (the
+ *                  pick is named, as before), unless the user asks to always
+ *                  be asked. Lenient like `confirm`: a value this reader
+ *                  cannot read is ignored (embeddingPrintChoice), never an
+ *                  error; `source` is provenance.
+ *
+ * The native ports' readers (EmbeddingBank.swift `printChoice`,
+ * EmbeddingBank.kt `printChoice`) parse it with the same rule, pinned by the
+ * shared fixture's `meta` cases.
+ *
+ * With peers asked for (`matchLook` / `matchEmbedding` `peers`), a match also
+ * carries `artPeers`: every print of the matched row's same-picture group
+ * (`artGroups`, else `groups`), one per print (its best row), scored on the
+ * look that won. They are what a track's print tally is fed with.
+ *
  * Dependency-free and DOM-free, like hash-db-binary.ts: a worker and a test
  * runner import the same definition.
  */
+
+import { artPeersFromScores, parsePrintChoiceRule, rowsByGroup, type PrintCandidate, type PrintChoiceRule } from './print-choice'
 
 export const EMBEDDING_BANK_MAGIC = 'IWEB'
 export const EMBEDDING_BANK_VERSION = 2
@@ -87,7 +125,29 @@ export interface EmbeddingBankMeta {
   rotationRetry?: boolean
   /** Same-picture group per row, when `groups` is coarser (bank.py `--grouping`). */
   artGroups?: number[]
+  /** The vote's score-tiered first-name rule, as written (read it with embeddingConfirm). See the header. */
+  confirm?: unknown
+  /** The "which printing" near-tie rule, as written (read it with embeddingPrintChoice). See the header. */
+  printChoice?: unknown
   [key: string]: unknown
+}
+
+/** The bank's first-name rule for the scanners' vote (`confirm` in the metadata). */
+export interface EmbeddingConfirm {
+  /** A read scoring at least this is a sure one. */
+  sureTau: number
+  /** Agreeing reads in a row that name a card when every one of them is sure. */
+  sureReads: number
+  /** Agreeing reads in a row that name a card when any one of them is not. */
+  weakReads: number
+}
+
+/** Whether `value` is a usable confirm rule (extra keys allowed). */
+export function isEmbeddingConfirm(value: unknown): value is EmbeddingConfirm {
+  if (typeof value !== 'object' || value === null) return false
+  const { sureTau, sureReads, weakReads } = value as Record<string, unknown>
+  const reads = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1
+  return typeof sureTau === 'number' && Number.isFinite(sureTau) && reads(sureReads) && reads(weakReads)
 }
 
 export interface EmbeddingBank {
@@ -113,6 +173,12 @@ export interface EmbeddingMatch {
   /** Quarter turns counter-clockwise of the look that matched (0 upright, 2 the 180, 1 and 3 the retry's turns). */
   quarterTurns: number
   accepted: boolean
+  /**
+   * Only when peers were asked for: the prints of the matched row's
+   * same-picture group, one per print, scored on this look (print-choice.ts
+   * `artPeersFromScores`). Kept as is by `preferredPrint`.
+   */
+  artPeers?: PrintCandidate[]
 }
 
 function halfToFloat(h: number): number {
@@ -342,8 +408,24 @@ export function embeddingRotationRetry(bank: EmbeddingBank): boolean {
   return bank.meta.rotationRetry === true
 }
 
+/** The bank's first-name rule for the vote, or null (none, or one this reader cannot read: the first accepted read names the card). */
+export function embeddingConfirm(bank: Pick<EmbeddingBank, 'meta'>): EmbeddingConfirm | null {
+  const { confirm } = bank.meta
+  return isEmbeddingConfirm(confirm) ? { sureTau: confirm.sureTau, sureReads: confirm.sureReads, weakReads: confirm.weakReads } : null
+}
+
+/** The bank's "which printing" near-tie rule, or null (none, or one this reader cannot read: the feature is inactive for the game). */
+export function embeddingPrintChoice(bank: Pick<EmbeddingBank, 'meta'>): PrintChoiceRule | null {
+  return parsePrintChoiceRule(bank.meta.printChoice)
+}
+
+/** The same-picture group of a bank row (`artGroups`, else `groups`), what the vote's first-name run agrees on. */
+export function embeddingArtGroup(bank: EmbeddingBank, row: number): number {
+  return bank.meta.artGroups?.[row] ?? bank.groups[row]!
+}
+
 /** Best row and its margin over the best row of a different group, for one query. */
-function bestWithMargin(bank: EmbeddingBank, query: Float32Array): { row: number; score: number; margin: number } {
+function bestWithMargin(bank: EmbeddingBank, query: Float32Array): { row: number; score: number; margin: number; scores: Float32Array } {
   const { dim, count, vectors, groups } = bank
   const scores = new Float32Array(count)
   let row = -1
@@ -358,7 +440,14 @@ function bestWithMargin(bank: EmbeddingBank, query: Float32Array): { row: number
   let other = -1
   const g = groups[row]
   for (let r = 0; r < count; r += 1) if (groups[r] !== g && scores[r]! > other) other = scores[r]!
-  return { row, score, margin: score - other }
+  return { row, score, margin: score - other, scores }
+}
+
+/** The prints of `row`'s same-picture group (`artGroups`, else `groups`), scored by `scores` (one per row). */
+function artPeers(bank: EmbeddingBank, row: number, scores: Float32Array): PrintCandidate[] {
+  const artGroups = bank.meta.artGroups ?? bank.groups
+  const rows = rowsByGroup(bank, artGroups).get(artGroups[row]!) ?? [row]
+  return artPeersFromScores({ printIds: bank.printIds, cardIds: bank.cardIds, artGroups }, row, scores, null, rows)
 }
 
 type Accept = { tau: number; delta: number }
@@ -372,13 +461,14 @@ const defaultAccept = embeddingAccept
 
 /**
  * One look: the match of one embedding, taken at `quarterTurns` quarter turns
- * counter-clockwise from the upright crop.
+ * counter-clockwise from the upright crop. `peers`: also fill `artPeers`.
  */
 export function matchLook(
   bank: EmbeddingBank,
   query: Float32Array,
   quarterTurns = 0,
   accept: Accept = defaultAccept(bank),
+  peers = false,
 ): EmbeddingMatch | null {
   if (bank.count === 0) return null
   if (query.length !== bank.dim) throw new Error(`query has ${query.length} dims, bank has ${bank.dim}`)
@@ -392,6 +482,7 @@ export function matchLook(
     rotated: quarterTurns === 2,
     quarterTurns,
     accepted: best.score >= accept.tau && best.margin >= accept.delta,
+    ...(peers ? { artPeers: artPeers(bank, best.row, best.scores) } : {}),
   }
 }
 
@@ -447,10 +538,11 @@ export function matchEmbedding(
   query: Float32Array,
   rotated?: Float32Array,
   accept: Accept = defaultAccept(bank),
+  peers = false,
 ): EmbeddingMatch | null {
-  const upright = matchLook(bank, query, 0, accept)
+  const upright = matchLook(bank, query, 0, accept, peers)
   if (!upright || !rotated) return upright
-  const turned = matchLook(bank, rotated, 2, accept)!
+  const turned = matchLook(bank, rotated, 2, accept, peers)!
   return turned.score > upright.score ? turned : upright
 }
 

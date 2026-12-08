@@ -189,3 +189,112 @@ describe('Tracker card backs', () => {
     expect(track!.back).toBe(false)
   })
 })
+
+describe('Tracker under a confirm rule', () => {
+  const rule = { sureTau: 0.6, sureReads: 2, weakReads: 5 }
+
+  test('passes the score and group to the vote, and keeps a run in progress due on every scan', () => {
+    const tracker = new Tracker()
+    tracker.confirm = rule
+    const [track] = tracker.update([box(0, 0)])
+    for (let i = 1; i < rule.weakReads; i++) {
+      tracker.settle(track!, 'card-a', 'card-a', false, { score: 0.55, group: 3 })
+      expect(track!.cardId).toBeNull()
+      tracker.update([box(0, 0)])
+      // Past UNIDENTIFIED_FAST_ATTEMPTS too: read every scan while the run lasts.
+      expect(tracker.pick(tracker.tracks, 5)).toEqual([track!])
+    }
+    tracker.settle(track!, 'card-a', 'card-a', false, { score: 0.55, group: 3 })
+    expect([track!.cardId, track!.printId]).toEqual(['card-a', 'card-a'])
+  })
+
+  test('a broken run slows down like any unidentified card', () => {
+    const tracker = new Tracker()
+    tracker.confirm = rule
+    const [track] = tracker.update([box(0, 0)])
+    for (let i = 0; i < UNIDENTIFIED_FAST_ATTEMPTS; i++) {
+      tracker.settle(track!, 'card-a', 'card-a', false, { score: 0.55 })
+      tracker.update([box(0, 0)])
+    }
+    tracker.settle(track!, null)
+    tracker.update([box(0, 0)])
+    expect(tracker.pick(tracker.tracks, 5)).toEqual([])
+  })
+
+  test('two sure reads name a card; forget() drops a run in progress', () => {
+    const tracker = new Tracker()
+    tracker.confirm = rule
+    const [track] = tracker.update([box(0, 0)])
+    tracker.settle(track!, 'card-a', null, false, { score: 0.8 })
+    expect(track!.cardId).toBeNull()
+    tracker.forget(track!.id)
+    tracker.settle(track!, 'card-a', null, false, { score: 0.8 })
+    expect(track!.cardId).toBeNull()
+    tracker.settle(track!, 'card-a', null, false, { score: 0.8 })
+    expect(track!.cardId).toBe('card-a')
+  })
+})
+
+describe('Tracker print tally (printChoice)', () => {
+  const peers = (a: number, b: number) => [{ printId: 'sm1-24', cardId: 'sm1-24', score: a }, { printId: 'mcd-15', cardId: 'mcd-15', score: b }]
+  const read = (a: number, b: number, group = 3300) => ({ score: 0.8, group, peers: peers(a, b) })
+
+  test('off: no track ever has a tally, peers or not', () => {
+    const tracker = new Tracker()
+    const [track] = tracker.update([box(0, 0)])
+    tracker.settle(track!, 'sm1-24', 'sm1-24', false, read(0.8, 0.9))
+    expect(track!.printTally).toBeUndefined()
+  })
+
+  test('folds the shown card\'s reads in, before and after its first name', () => {
+    const tracker = new Tracker()
+    tracker.printChoice = true
+    tracker.confirm = { sureTau: 0.6, sureReads: 2, weakReads: 5 }
+    const [track] = tracker.update([box(0, 0)])
+    tracker.settle(track!, 'sm1-24', 'sm1-24', false, read(0.8, 0.9))
+    expect(track!.cardId).toBeNull() // the confirm run's first read still counts
+    tracker.settle(track!, 'sm1-24', 'sm1-24', false, read(0.82, 0.88))
+    expect(track!.cardId).toBe('sm1-24')
+    expect(track!.printTally!.reads).toBe(2)
+    expect(track!.printTally!.prints.get('mcd-15')!.sum).toBeCloseTo(1.78, 6)
+    // An unreadable frame and a card back change nothing.
+    tracker.settle(track!, null)
+    tracker.settle(track!, null, null, true)
+    expect(track!.printTally!.reads).toBe(2)
+  })
+
+  test('a challenger read is left out; the read the vote switches on starts the tally over', () => {
+    const tracker = new Tracker()
+    tracker.printChoice = true
+    const [track] = tracker.update([box(0, 0)])
+    tracker.settle(track!, 'sm1-24', 'sm1-24', false, read(0.8, 0.9))
+    tracker.settle(track!, 'other', 'other', false, read(0.5, 0.5, 4000))
+    expect(track!.cardId).toBe('sm1-24')
+    expect([track!.printTally!.group, track!.printTally!.reads]).toEqual([3300, 1])
+    tracker.settle(track!, 'other', 'other', false, read(0.6, 0.6, 4000))
+    expect(track!.cardId).toBe('other')
+    expect([track!.printTally!.group, track!.printTally!.reads]).toEqual([4000, 1])
+  })
+
+  test('without print ranks each read names its own print: every read of the group still counts', () => {
+    const tracker = new Tracker()
+    tracker.printChoice = true
+    const [track] = tracker.update([box(0, 0)])
+    const names = ['sm1-24', 'mcd-15', 'sm1-24', 'mcd-15', 'mcd-15', 'sm1-24']
+    for (const name of names) tracker.settle(track!, name, name, false, read(0.84, 0.85))
+    expect(track!.printTally!.reads).toBe(names.length)
+    expect(track!.printTally!.group).toBe(3300)
+  })
+
+  test('forget() and clearPrintTallies() drop the tally', () => {
+    const tracker = new Tracker()
+    tracker.printChoice = true
+    const [track] = tracker.update([box(0, 0)])
+    tracker.settle(track!, 'sm1-24', 'sm1-24', false, read(0.8, 0.9))
+    tracker.clearPrintTallies()
+    expect(track!.printTally).toBeNull()
+    tracker.settle(track!, 'sm1-24', 'sm1-24', false, read(0.8, 0.9))
+    tracker.forget(track!.id)
+    expect(track!.printTally).toBeNull()
+  })
+})

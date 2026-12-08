@@ -7,7 +7,10 @@ import {
   chooseLook,
   decodeEmbeddingBank,
   embeddingAccept,
+  embeddingArtGroup,
+  embeddingConfirm,
   embeddingCropMode,
+  embeddingPrintChoice,
   embeddingRotationRetry,
   matchEmbedding,
   preferredPrint,
@@ -29,8 +32,16 @@ import { toOrderedQuad } from '../pose-quad';
  *
  *   in   { command: 'initialize', gameId, bankVariant? }   bankVariant: game-assets.ts
  *        { command: 'process_detection', detection }
- *   out  { type: 'status', status: 'ready' }                once the bank and model are loaded
- *        { type: 'recognized_card', detectionId, cardId, distance, score, margin }
+ *        { command: 'set_print_preference', gameId, ranks }  ranks: { printId: rank } or null
+ *        { command: 'set_print_choice', gameId, on }       on: post artPeers for that game's reads
+ *   out  { type: 'status', status: 'ready', confirm, printChoice }  once the bank and model are loaded
+ *            confirm: the bank's first-name rule for the vote (embedding-bank.ts), or null
+ *            printChoice: the bank's "which printing" near-tie rule (print-choice.ts), or null
+ *        { type: 'recognized_card', detectionId, cardId, distance, score, margin, artGroup, artPeers? }
+ *            artGroup: the matched row's same-picture group, what the vote's run agrees on
+ *            cardId / printId: the print preference's pick of that group (preferredPrint)
+ *            artPeers: only for a game set_print_choice turned on: [{ printId, cardId, score }],
+ *              every print of artGroup, scored on the look that won (print-choice.ts)
  *        { type: 'status', status: 'processed_detection', detectionId, success: false, details }
  *            details.reason 'below_threshold': no card is accepted
  *            details.reason 'card_back': the game's card back matches better (card-back.ts)
@@ -80,10 +91,12 @@ const CARD_WIDTH = CARD_PROCESSING_CONSTANTS.TARGET_WIDTH;
 const CARD_HEIGHT = CARD_PROCESSING_CONSTANTS.TARGET_HEIGHT;
 
 interface EmbeddingWorkerMessage {
-  command: 'initialize' | 'process_detection' | 'set_print_preference' | 'terminate';
+  command: 'initialize' | 'process_detection' | 'set_print_preference' | 'set_print_choice' | 'terminate';
   gameId?: string;
   /** set_print_preference: rank per print id (lower first), or null to name the matched print. */
   ranks?: Record<string, number> | null;
+  /** set_print_choice: post artPeers for this game's reads. */
+  on?: boolean;
   bankVariant?: EmbeddingBankVariant;
   detection?: Detection;
 }
@@ -91,6 +104,8 @@ interface EmbeddingWorkerMessage {
 let bank: EmbeddingBank | null = null;
 /** The scan's preferred printing among reprints of one artwork, for one game (preferredPrint). */
 let printRanks: { gameId: string; ranks: Map<string, number> } | null = null;
+/** The games whose reads carry artPeers (set_print_choice). */
+const printChoiceGames = new Set<string>();
 let model: CompiledModel | null = null;
 let modelBytes: Uint8Array | null = null;
 let backend: InferenceBackend = 'wasm';
@@ -163,6 +178,8 @@ async function initialize(gameId: string, variant: EmbeddingBankVariant = 'train
     ctx.postMessage({
       type: 'status',
       status: 'ready',
+      confirm: embeddingConfirm(loaded),
+      printChoice: embeddingPrintChoice(loaded),
       details: `Embedding bank (${loaded.count} prints, ${embeddingCropMode(loaded)} crop${embeddingRotationRetry(loaded) ? ', quarter-turn retry' : ''}, ${backs.length} card back${backs.length === 1 ? '' : 's'}) and ${modelName} loaded for ${gameId}`,
       performance: {
         totalInitTime: performance.now() - started,
@@ -410,9 +427,10 @@ interface Recognized {
  * accepted (chooseLook). The bank and model are the ones the detection
  * started with, even if an initialize replaces them meanwhile.
  */
-async function recognizeLooks(activeBank: EmbeddingBank, compiled: CompiledModel, looks: Looks): Promise<Recognized> {
+async function recognizeLooks(activeBank: EmbeddingBank, compiled: CompiledModel, looks: Looks, peers: boolean): Promise<Recognized> {
   const [upright, rotated] = await embedPair(compiled, activeBank.dim, looks.upright);
-  const first = matchEmbedding(activeBank, upright, rotated);
+  const accept = embeddingAccept(activeBank);
+  const first = matchEmbedding(activeBank, upright, rotated, accept, peers);
   const queries = [upright, rotated];
   if (!first || first.accepted || !embeddingRotationRetry(activeBank)) return { match: first, queries, cardScore: first?.score ?? -Infinity };
   const turnedImage = looks.turned();
@@ -422,10 +440,10 @@ async function recognizeLooks(activeBank: EmbeddingBank, compiled: CompiledModel
   let cardScore = first.score;
   const match = chooseLook(first, () => {
     const all = [
-      matchLook(activeBank, upright, 0)!,
-      matchLook(activeBank, turned, 1)!,
-      matchLook(activeBank, rotated, 2)!,
-      matchLook(activeBank, turned180, 3)!,
+      matchLook(activeBank, upright, 0, accept, peers)!,
+      matchLook(activeBank, turned, 1, accept, peers)!,
+      matchLook(activeBank, rotated, 2, accept, peers)!,
+      matchLook(activeBank, turned180, 3, accept, peers)!,
     ];
     for (const look of all) cardScore = Math.max(cardScore, look.score);
     return all;
@@ -459,7 +477,9 @@ async function processDetection(detection: Detection): Promise<void> {
     return;
   }
 
-  const { match, queries, cardScore } = await recognizeLooks(activeBank, model, looks);
+  const gameId = activeBank.meta.gameId;
+  const peers = gameId !== undefined && printChoiceGames.has(gameId);
+  const { match, queries, cardScore } = await recognizeLooks(activeBank, model, looks, peers);
   const duration = performance.now() - started;
   const backs = cardBacks.get(activeBank) ?? [];
   const backScore = backs.length ? bestBackScore(backs, queries) : undefined;
@@ -513,7 +533,9 @@ async function processDetection(detection: Detection): Promise<void> {
     margin: match.margin,
     ...(backScore !== undefined ? { backScore } : {}),
     printId: named.printId,
+    artGroup: embeddingArtGroup(activeBank, match.row),
     quarterTurns: match.quarterTurns,
+    ...(named.artPeers ? { artPeers: named.artPeers } : {}),
     timestamp: Date.now(),
     performance: { duration },
   });
@@ -532,6 +554,12 @@ ctx.addEventListener('message', async (event: MessageEvent<EmbeddingWorkerMessag
         break;
       case 'set_print_preference':
         printRanks = message.gameId && message.ranks ? { gameId: message.gameId, ranks: new Map(Object.entries(message.ranks)) } : null;
+        break;
+      case 'set_print_choice':
+        if (message.gameId) {
+          if (message.on) printChoiceGames.add(message.gameId);
+          else printChoiceGames.delete(message.gameId);
+        }
         break;
       case 'terminate':
         self.close();

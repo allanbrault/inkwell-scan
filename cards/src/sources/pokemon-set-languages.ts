@@ -85,4 +85,5 @@ export const POKEMON_SET_LANGUAGES: Readonly<Record<string, readonly string[]>> 
   sm11: ['fr', 'de', 'es', 'it', 'pt'], // Unified Minds
   sm115: ['fr', 'de', 'es', 'it', 'pt'], // Hidden Fates
   '30th': ['fr', 'de', 'es', 'it', 'pt'], // 30th Celebration
+  '2026me': ['fr'], // McDonald's Collection 2026 (M26FR), not on TCGdex
 }

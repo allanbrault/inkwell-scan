@@ -13,6 +13,7 @@ This is the engine behind the card scanners of [Inkwell Overlay](https://inkwell
   - a **learned recognizer**: an embedding model plus a per-game embedding bank (`src/embedding-bank.ts`, the IWEB format);
   - a **perceptual-hash matcher** (pHash over the full card and art crops, `src/hashing.ts`, packed databases in `src/hash-db-binary.ts`), which needs no training at all.
 - **Tracking and voting.** Cards are tracked between scans (`src/scan-engine/tracker.ts`) with a recognition budget per scan. A named card is re-checked now and then, so a card swapped under a stable box is noticed, and each card's identity is a vote over frames (`src/scan-engine/vote.ts`). Covered cards have their occluders painted out before they are embedded, and a card the whole frame could not name gets a zoomed second look.
+- **Which printing (optional).** When a card's picture is printed in several sets and the reads cannot tell those prints apart, a track says so (`printChoice`) instead of naming one of them; turned on per game with `setPrintChoice` (`src/print-choice.ts`, rule read from the bank's metadata).
 - **Card language.** Tells which printed language a recognized card is in by template matching the name band and text panel against the card's own reference scans. No OCR (`src/card-language/`).
 - **Hand pointing (optional).** MediaPipe / TF.js hand models detect which card a finger points at (`src/pointing/`).
 

@@ -26,14 +26,31 @@
  * an identity of its own that never names a card: the first answer shows it
  * at once, and a card turning face down (or face up) in place takes
  * SWITCH_AFTER answers in a row either way, like any other change.
+ *
+ * A bank can ask for more before the FIRST name (embedding-bank.ts `confirm`,
+ * passed to `push`): a patch of floor or table that keeps landing on the same
+ * look-alike scores weakly read after read, so the first name then needs a run
+ * of consecutive agreeing answers, `sureReads` long when every one of them
+ * scored at least `sureTau`, else `weakReads` long. Answers agree on the
+ * matched picture (`group`, the bank's same-picture group: reprints of one
+ * artwork are different cards that the art cannot tell apart), else on the
+ * card; the name given is the last answer's. An unreadable answer (a read the
+ * recognizer rejected), a card back or no card at all starts the run over.
+ * Without a rule the first answer names the card at once, as above. Once a
+ * card is named, replacing it is SWITCH_AFTER answers either way.
  */
+import type { EmbeddingConfirm } from '../embedding-bank'
 
 export const SWITCH_AFTER = 2
 export const HIDE_AFTER = 2
 
 export type FrameAnswer =
-  /** A detection under the pointer, recognized (`printId`: the recognizer's print, when it names one). */
-  | { kind: 'card'; cardId: string; printId?: string | null }
+  /**
+   * A detection under the pointer, recognized (`printId`: the recognizer's
+   * print, when it names one; `score`: its match score; `group`: the matched
+   * picture's group, both read only under a `confirm` rule).
+   */
+  | { kind: 'card'; cardId: string; printId?: string | null; score?: number; group?: number | string | null }
   /** A detection under the pointer that recognition could not settle. */
   | { kind: 'unreadable' }
   /** A detection under the pointer that is a card back: never a card. */
@@ -56,6 +73,15 @@ export class HoverVote {
   private printChallenger: string | null = null
   private printVotes = 0
   private misses = 0
+  /** Under a `confirm` rule, before the first name: the run's key (picture group, else card), length, and whether a read in it was weak. */
+  private runKey: string | number | null = null
+  private runVotes = 0
+  private runWeak = false
+
+  /** Answers in a row agreeing on a first name not given yet (0: no run; only under a `confirm` rule). */
+  get pendingVotes(): number {
+    return this.runVotes
+  }
 
   /** The card shown (null: nothing, or a card back). */
   get shown(): string | null {
@@ -67,20 +93,28 @@ export class HoverVote {
     return this.identity === BACK
   }
 
-  /** Returns the card to show after this frame (null: nothing, or a card back). */
-  push(answer: FrameAnswer): string | null {
+  /**
+   * Returns the card to show after this frame (null: nothing, or a card back).
+   * `confirm`: the bank's first-name rule (null / absent: the first answer names).
+   */
+  push(answer: FrameAnswer, confirm?: EmbeddingConfirm | null): string | null {
     if (answer.kind === 'nothing') {
       this.challenger = null
       this.challengerVotes = 0
+      this.endRun()
       if (++this.misses >= HIDE_AFTER) this.show(null, null)
       return this.shown
     }
     this.misses = 0
-    if (answer.kind === 'unreadable') return this.shown
+    if (answer.kind === 'unreadable') {
+      this.endRun()
+      return this.shown
+    }
 
     const identity: Identity = answer.kind === 'back' ? BACK : answer.cardId
     const printId = answer.kind === 'back' ? null : answer.printId ?? null
     if (this.identity === null) {
+      if (confirm && answer.kind === 'card' && !this.confirmed(answer, confirm)) return this.shown
       this.show(identity, printId)
       return this.shown
     }
@@ -124,6 +158,27 @@ export class HoverVote {
     }
   }
 
+  /** One more answer in the first name's run: whether the run is now long enough to name it. */
+  private confirmed(answer: Extract<FrameAnswer, { kind: 'card' }>, confirm: EmbeddingConfirm): boolean {
+    const key = answer.group ?? answer.cardId
+    const weak = !(typeof answer.score === 'number' && answer.score >= confirm.sureTau)
+    if (this.runVotes > 0 && key === this.runKey) {
+      this.runVotes++
+      this.runWeak ||= weak
+    } else {
+      this.runKey = key
+      this.runVotes = 1
+      this.runWeak = weak
+    }
+    return this.runVotes >= (this.runWeak ? confirm.weakReads : confirm.sureReads)
+  }
+
+  private endRun(): void {
+    this.runKey = null
+    this.runVotes = 0
+    this.runWeak = false
+  }
+
   private show(identity: Identity | null, printId: string | null): void {
     this.identity = identity
     this.shownPrint = identity === null || identity === BACK ? null : printId
@@ -132,6 +187,7 @@ export class HoverVote {
     this.challengerVotes = 0
     this.printChallenger = null
     this.printVotes = 0
+    this.endRun()
   }
 
   reset(): void {

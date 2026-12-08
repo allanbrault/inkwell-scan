@@ -27,7 +27,7 @@
  * complexity than the restart it saves. Its output is written atomically, so
  * an interrupted run leaves the previous database intact.
  */
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Command } from 'commander'
@@ -215,6 +215,15 @@ async function shippedDatabase(gameId: RecognitionGameId, outputRoot?: string): 
   return decodeHashDatabase(await readFile(packed))
 }
 
+/** Prints the daily check found without art upstream (data/<game>/recognition/no-art.json); empty without the file. */
+function knownNoArt(gameId: RecognitionGameId): Set<string> {
+  try {
+    return new Set(JSON.parse(readFileSync(path.join(path.dirname(printIndexPath(gameId)), 'no-art.json'), 'utf8')) as string[])
+  } catch {
+    return new Set()
+  }
+}
+
 /** The prints the shipped database does not hold yet (`--only-new`). */
 function onlyNew(index: PrintIndex, shipped: HashDatabaseShape | null): PrintIndex {
   if (!shipped) return index
@@ -357,6 +366,7 @@ program
           const result = await downloadPrints({
             gameId,
             prints: index.prints,
+            knownMissing: knownNoArt(gameId),
             requestIntervalMs: game.requestIntervalMs,
             concurrency: options.concurrency ? Number.parseInt(options.concurrency, 10) : game.concurrency,
             width: game.hashWidth,

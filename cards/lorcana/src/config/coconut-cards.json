@@ -87,7 +87,7 @@
     "013": {
       "associated_card": "John Silver - Greedy Treasure Seeker",
       "author": "Gaku Kumatori",
-      "rules_text": "Each of your locations gains Resist +1 for each character there."
+      "rules_text": "Once during your turn, whenever a character quests while at a location, you may discard your hand. If you do, draw cards equal to that character's {L}."
     },
     "014": {
       "associated_card": "Robin Hood - Sneaky Sleuth",
@@ -107,7 +107,7 @@
     "017": {
       "associated_card": "Pocahontas - Peacekeeper",
       "author": "Alice Pisoni",
-      "rules_text": "Once during your turn, you may choose a character. Until the start of your next turn, they get +1 {L} and can't challenge and must quest if able."
+      "rules_text": "At the end of your turn, if none of your characters challenged this turn and 1 or more quested this turn, chosen opposing character gains Adventurous until the start of your next turn and you gain 1 lore. (They can't challenge and must quest each turn if able.)"
     },
     "018": {
       "associated_card": "Dumbo - Ninth Wonder of the Universe",
@@ -137,7 +137,7 @@
     "023": {
       "associated_card": "Aladdin & Genie - Mischievous Pals",
       "author": "Natalia Trykowska",
-      "rules_text": "Whenever you draw a card during your turn, if it's the third card you drew this turn, gain 2 lore."
+      "rules_text": "During your turn, whenever you draw a card, if it's the third card you drew this turn, gain 1 lore. If you have a character named Aladdin and a character named Genie in play, gain 2 lore instead."
     },
     "024": {
       "associated_card": "The Vine - Towering Stalk",
@@ -167,7 +167,12 @@
     "029": {
       "associated_card": "Judy Hopps - Uncovering Clues",
       "author": "Jennifer Park",
-      "rules_text": "Whenever one of your Detective characters quests, you may pay 2 {I} to put the top card of your deck into your inkwell facedown and exerted."
+      "rules_text": "Whenever you play a Detective character, you may look at the top card of your deck. Put it on either the top or the bottom of your deck."
+    },
+    "030": {
+      "associated_card": "Maui - Half-Shark",
+      "author": "Alexandria Neonakis",
+      "rules_text": "During your turn, you pay 1 {I} less for the first action with cost 4 or more you play."
     }
   }
 }

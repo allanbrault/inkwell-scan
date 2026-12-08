@@ -249,6 +249,9 @@ For Pokémon, one more step joins reprints that show the same artwork in a new f
 ```bash
 cd recognizer
 recog/.venv/bin/python recog/art_reprints.py --game pokemon --bank recog/work/pokemon/runs/<run>/card_embeddings.bin
+# optional: re-check every existing group picture by picture (split wrong merges, join missed ones)
+recog/.venv/bin/python recog/art_groups_audit.py check --game pokemon --bank recog/work/pokemon/runs/<run>/card_embeddings.bin --out recog/work/pokemon/audit
+recog/.venv/bin/python recog/art_groups_audit.py apply --game pokemon --bank recog/work/pokemon/runs/<run>/card_embeddings.bin --corrected recog/work/pokemon/audit/artgroups-corrected.json
 recog/.venv/bin/python recog/export_litert.py --game pokemon --run <run>
 ```
 

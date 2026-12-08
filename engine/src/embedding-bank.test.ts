@@ -3,8 +3,11 @@ import {
   chooseLook,
   decodeEmbeddingBank,
   decodeEmbeddingBankIndex,
+  embeddingConfirm,
   embeddingCropMode,
+  embeddingPrintChoice,
   encodeEmbeddingBankV1,
+  isEmbeddingConfirm,
   embeddingRotationRetry,
   matchEmbedding,
   matchLook,
@@ -119,6 +122,36 @@ describe('crop settings in the metadata', () => {
     expect(() => decodeEmbeddingBank(withMeta({ cropMode: 'mask' }))).toThrow('cropMode')
     expect(() => decodeEmbeddingBank(withMeta({ rotationRetry: 'yes' }))).toThrow('rotationRetry')
     expect(() => decodeEmbeddingBank(withMeta({ artGroups: [0, 1] }))).toThrow('artGroups')
+  })
+})
+
+describe('the vote confirm rule in the metadata', () => {
+  const confirm = { sureTau: 0.6, sureReads: 2, weakReads: 5, source: '2026-11-30 simulated camera tracks' }
+
+  test('a bank without it has none', () => {
+    expect(bank.meta.confirm).toBeUndefined()
+    expect(embeddingConfirm(bank)).toBeNull()
+  })
+
+  test('is read without its provenance, and changes nothing about matching', () => {
+    const ruled = decodeEmbeddingBank(withMeta({ confirm }))
+    expect(embeddingConfirm(ruled)).toEqual({ sureTau: 0.6, sureReads: 2, weakReads: 5 })
+    expect(matchEmbedding(ruled, Q)).toEqual(matchEmbedding(bank, Q))
+  })
+
+  test('a rule this reader cannot read is ignored, not an error: the bank loads with the old vote', () => {
+    for (const bad of [true, { sureTau: 0.6, sureReads: 2 }, { sureTau: '0.6', sureReads: 2, weakReads: 5 }, { sureTau: 0.6, sureReads: 0, weakReads: 5 }, { sureTau: 0.6, sureReads: 2, weakReads: 4.5 }]) {
+      expect(embeddingConfirm(decodeEmbeddingBank(withMeta({ confirm: bad })))).toBeNull()
+      expect(isEmbeddingConfirm(bad)).toBe(false)
+    }
+    expect(isEmbeddingConfirm(confirm)).toBe(true)
+  })
+
+  test('survives the version 1 re-encode', () => {
+    const ruled = decodeEmbeddingBank(withMeta({ confirm }))
+    const back = decodeEmbeddingBank(encodeEmbeddingBankV1(ruled))
+    expect(back.meta.confirm).toEqual(confirm)
+    expect(embeddingConfirm(back)).toEqual(embeddingConfirm(ruled))
   })
 })
 
@@ -329,5 +362,48 @@ describe('preferredPrint', () => {
     expect(preferredPrint(reprints, matched(1), new Map([['base1-52', 5]])).row).toBe(1)
     expect(preferredPrint(reprints, matched(0), new Map([['base1-52', 5]])).row).toBe(1)
     expect(preferredPrint(reprints, matched(0), new Map([['base1-52', 5], ['base4-78', 5]])).row).toBe(0)
+  })
+})
+
+describe('artPeers (which printing)', () => {
+  // Rows 0, 1, 3 are one picture: p-a (two pictures of it) and its reprint p-b; row 2 is another card.
+  const peered: EmbeddingBank = {
+    dim: 2, count: 4,
+    vectors: Float32Array.from([1, 0, 0.8, 0.6, 0, 1, 0.6, 0.8]),
+    printIds: ['p-a', 'p-b', 'p-c', 'p-a'], cardIds: ['c-a', 'c-b', 'c-c', 'c-a'],
+    groups: Int32Array.from([0, 0, 1, 0]), meta: { gameId: 'pokemon', accept: { tau: 0.5, delta: 0 }, artGroups: [5, 5, 6, 5] } as EmbeddingBank['meta'],
+  }
+
+  test('not asked for: no artPeers key at all', () => {
+    expect('artPeers' in matchEmbedding(peered, Float32Array.from([1, 0]), Float32Array.from([0, 1]))!).toBe(false)
+    expect('artPeers' in matchLook(peered, Float32Array.from([1, 0]), 1)!).toBe(false)
+  })
+
+  test('one per print of the matched picture (its best row), best first, scored on the look that won', () => {
+    // The 180 look [0.6, 0.8] wins (row 3 scores 1): the peers are its scores, not the upright's.
+    const match = matchEmbedding(peered, Float32Array.from([Math.SQRT1_2, Math.SQRT1_2]), Float32Array.from([0.6, 0.8]), undefined, true)!
+    expect([match.row, match.quarterTurns]).toEqual([3, 2])
+    expect(match.artPeers!.map((p) => p.printId)).toEqual(['p-a', 'p-b'])
+    expect(match.artPeers![0]!.score).toBeCloseTo(1, 5)
+    expect(match.artPeers![1]!.score).toBeCloseTo(0.96, 5)
+    expect(match.artPeers![1]!.cardId).toBe('c-b')
+  })
+
+  test('falls back to the identity groups without artGroups, and survives preferredPrint', () => {
+    const noArt = { ...peered, meta: { ...peered.meta, artGroups: undefined } }
+    const match = matchLook(noArt, Float32Array.from([1, 0]), 0, undefined, true)!
+    expect(match.artPeers!.map((p) => p.printId)).toEqual(['p-a', 'p-b'])
+    const named = preferredPrint(peered, matchLook(peered, Float32Array.from([1, 0]), 0, undefined, true)!, new Map([['p-b', 1], ['p-a', 2]]))
+    expect(named.printId).toBe('p-b')
+    expect(named.artPeers!.map((p) => p.printId)).toEqual(['p-a', 'p-b'])
+  })
+
+  test('the near-tie rule is read leniently from the metadata', () => {
+    expect(embeddingPrintChoice(bank)).toBeNull()
+    expect(embeddingPrintChoice(decodeEmbeddingBank(withMeta({ printChoice: { delta: 0.02, minReads: 3, source: 'x' } })))).toEqual({ delta: 0.02, minReads: 3, source: 'x' })
+    expect(embeddingPrintChoice(decodeEmbeddingBank(withMeta({ printChoice: { delta: 'wide' } })))).toBeNull()
+    const ruled = decodeEmbeddingBank(withMeta({ printChoice: { delta: 0.02 } }))
+    expect(matchEmbedding(ruled, Q)).toEqual(matchEmbedding(bank, Q))
+    expect(decodeEmbeddingBank(encodeEmbeddingBankV1(ruled)).meta.printChoice).toEqual({ delta: 0.02 })
   })
 })

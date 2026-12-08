@@ -67,6 +67,12 @@ export interface CatalogSet {
   /** Absolute URL of a set symbol/icon when the source hosts one. */
   iconUrl?: string
   /**
+   * The era or block the set belongs to, when the source groups its sets
+   * (Pokémon: TCGdex's series, 'Scarlet & Violet'). The app catalog's
+   * Series filter reads it.
+   */
+  series?: string
+  /**
    * The ONE language this set's cards are printed in, when it is not the
    * game's base language: Pokémon's Japanese sets are `'ja'` (cards of their
    * own, sources/pokemon-japan.ts). Such a card is printed in that language

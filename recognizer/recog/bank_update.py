@@ -72,6 +72,24 @@ def extend_identity_groups(game: str, mode: str, bank: Bank, added: Bank, art: l
     return groups
 
 
+def join_groups(vectors: np.ndarray, added: np.ndarray, groups: list[int], same_art: float) -> tuple[list[int], int]:
+    """`groups` extended to the added rows: a row joins its nearest row's group when they are
+    the same art, else starts one. Returns the groups and how many rows joined."""
+    out = list(groups)
+    nxt = (max(out) + 1) if out else 0
+    joined = 0
+    for row in added:
+        best = int(np.argmax(vectors @ row)) if len(vectors) else -1
+        if best >= 0 and float(vectors[best] @ row) >= same_art:
+            out.append(out[best])
+            joined += 1
+        else:
+            out.append(nxt)
+            nxt += 1
+        vectors = np.vstack([vectors, row[None, :]])
+    return out, joined
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--game", required=True, choices=GAMES)
@@ -115,30 +133,19 @@ def main() -> None:
     mode = bank.meta.get("grouping", {}).get("mode", "art")
     if mode != "art" and "artGroups" not in bank.meta:
         raise SystemExit(f"{path}: {mode}-level groups without artGroups; rebuild it with bank.py")
-    art = [int(g) for g in (bank.meta["artGroups"] if mode != "art" else bank.groups)]
-    next_art = (max(art) + 1) if art else 0
-    joined = 0
-    for row in added.vectors:
-        best = int(np.argmax(vectors @ row)) if len(vectors) else -1
-        if best >= 0 and float(vectors[best] @ row) >= args.same_art:
-            art.append(art[best])
-            joined += 1
-        else:
-            art.append(next_art)
-            next_art += 1
-        vectors = np.vstack([vectors, row[None, :]])
+    # The art groups are `artGroups` whenever the bank has them, whatever its grouping: art_groups_audit.py
+    # corrects that table alone, so `groups` may hold an older partition.
+    art, joined = join_groups(vectors, added.vectors, [int(g) for g in bank.meta.get("artGroups", bank.groups)], args.same_art)
     meta = dict(bank.meta)
     if mode == "art":
-        groups = art
-        # art_reprints.py writes its merged art groups to both tables.
-        if "artGroups" in meta:
-            meta["artGroups"] = art
+        groups, _ = join_groups(vectors, added.vectors, [int(g) for g in bank.groups], args.same_art)
     else:
         groups = extend_identity_groups(args.game, mode, bank, added, art, prints)
+    if "artGroups" in meta:
         meta["artGroups"] = art
 
     meta["updatedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    out = Bank(vectors, bank.print_ids + added.print_ids, bank.card_ids + added.card_ids, np.array(groups), meta)
+    out = Bank(np.vstack([vectors, added.vectors]), bank.print_ids + added.print_ids, bank.card_ids + added.card_ids, np.array(groups), meta)
     size = write_bank(path, out)
     print(f"  +{len(added.print_ids)} rows ({joined} joined an existing art group) in {time.time() - t0:.0f}s"
           f" -> {path} ({size / 1e6:.2f} MB)")

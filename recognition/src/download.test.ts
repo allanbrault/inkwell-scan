@@ -231,6 +231,23 @@ describe('downloadPrints', () => {
     expect(result.downloaded).toBe(0)
   })
 
+  test('prints known to have no art never abort the run', async () => {
+    const dead = Array.from({ length: 20 }, (_, index) => print(`dead-${index}`))
+    const result = await downloadPrints(
+      options([...dead, print('alpha')], {
+        concurrency: 1,
+        abortAfterConsecutiveFailures: 3,
+        knownMissing: new Set(dead.map((entry) => entry.printId)),
+        fetchImage: async (url) => {
+          if (url.includes('dead')) throw new Error('HTTP 404 Not Found')
+          return fakeCardBytes()
+        },
+      }),
+    )
+
+    expect([result.failed, result.downloaded]).toEqual([20, 1])
+  })
+
   test('retries a transient failure and succeeds', async () => {
     let attempts = 0
     const result = await downloadPrints(

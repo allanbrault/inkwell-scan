@@ -45,6 +45,8 @@ export interface DownloadOptions {
   onProgress?: (done: number, total: number, bytes: number) => void
   /** Stop after this many consecutive failures — a dead CDN should not burn an hour. */
   abortAfterConsecutiveFailures?: number
+  /** Print ids known to have no art upstream: still tried, but their failures say nothing about the CDN. */
+  knownMissing?: ReadonlySet<string>
   /** Attempts after the first one, per image. Default 2. */
   retries?: number
   /**
@@ -131,6 +133,7 @@ export async function downloadPrints(options: DownloadOptions): Promise<Download
     force = false,
     onProgress,
     abortAfterConsecutiveFailures = DEFAULT_ABORT_AFTER_CONSECUTIVE_FAILURES,
+    knownMissing,
     retries = 2,
     fetchImage = defaultFetchImage,
     quiet = false,
@@ -222,7 +225,7 @@ export async function downloadPrints(options: DownloadOptions): Promise<Download
 
     if (!print.imageUrl) {
       record(print, 'failed', 'no imageUrl and no localPath')
-      consecutiveFailures += 1
+      if (!knownMissing?.has(print.printId)) consecutiveFailures += 1
       return
     }
 
@@ -240,7 +243,7 @@ export async function downloadPrints(options: DownloadOptions): Promise<Download
       record(print, 'downloaded')
     } catch (error) {
       record(print, 'failed', describeError(error))
-      consecutiveFailures += 1
+      if (!knownMissing?.has(print.printId)) consecutiveFailures += 1
     }
   }
 

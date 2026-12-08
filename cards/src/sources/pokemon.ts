@@ -53,8 +53,8 @@ import type {
 const GRAPHQL_URL = 'https://api.tcgdex.net/v2/graphql'
 
 const QUERY = `{
-  cards { id localId name image rarity category hp types stage illustrator set { id name } }
-  sets { id name releaseDate logo tcgOnline serie { id } cardCount { official total } }
+  cards { id localId name image rarity category hp types stage illustrator dexId regulationMark trainerType energyType set { id name } }
+  sets { id name releaseDate logo tcgOnline serie { id name } cardCount { official total } }
 }`
 
 export const POKEMON_SOURCE = {
@@ -79,6 +79,14 @@ export interface TcgdexCard {
   types?: string[] | null
   stage?: string | null
   illustrator?: string | null
+  /** National Pokédex numbers of the Pokémon on the card (two on a TAG TEAM). */
+  dexId?: number[] | null
+  /** The regulation mark printed bottom left ('G'), Sword & Shield onwards: what Standard rotates on. */
+  regulationMark?: string | null
+  /** 'Item' | 'Supporter' | 'Stadium' | 'Tool' ... on a Trainer. */
+  trainerType?: string | null
+  /** 'Normal' | 'Special' on an Energy. */
+  energyType?: string | null
   set?: { id: string; name: string } | null
 }
 
@@ -90,7 +98,7 @@ export interface TcgdexSet {
   /** The PTCG Live abbreviation ('OBF'), when TCGdex has one. */
   tcgOnline?: string | null
   /** TCGdex series; 'tcgp' is Pokémon TCG Pocket (the mobile game), not the physical TCG. */
-  serie?: { id: string } | null
+  serie?: { id: string; name?: string | null } | null
   cardCount?: { official?: number | null; total?: number | null } | null
 }
 
@@ -126,6 +134,8 @@ export const PTCGL_SET_CODES: Readonly<Record<string, string[]>> = {
   me01: ['MEG'],
   me02: ['PFL'],
   'me02.5': ['ASC'],
+  // Not on PTCG Live: the code printed on the cards.
+  '2026me': ['M26'],
 }
 
 export interface TcgdexPayload {
@@ -175,9 +185,15 @@ export function normalizePokemonCard(raw: TcgdexCard, fallback?: PokemonCardImag
   const type = pokemonType(category)
   const colors = (raw.types ?? []).map((value) => value.toLowerCase()).filter((value) => POKEMON_TYPES.has(value))
 
+  const dexIds = (raw.dexId ?? []).filter((n) => Number.isInteger(n) && n > 0)
   const extra = compactExtra({
     hp: typeof raw.hp === 'number' ? raw.hp : undefined,
     identityIgnored: category === 'Energy' ? true : undefined,
+    // Strings: an extra holds string arrays, and these are only ever compared.
+    dexId: dexIds.length > 0 ? dexIds.map(String) : undefined,
+    regulationMark: raw.regulationMark?.trim() || undefined,
+    trainerType: raw.trainerType?.trim() || undefined,
+    energyType: raw.energyType?.trim() || undefined,
   })
 
   return compact<OverlayCard>({
@@ -221,6 +237,7 @@ export function normalizePokemonSets(rawSets: TcgdexSet[], cards: OverlayCard[])
         releaseDate: raw?.releaseDate ?? undefined,
         cardCount,
         aliases: setAliases(code, raw),
+        series: raw?.serie?.name?.trim() || undefined,
         // Set symbols 404 on TCGdex; the set logo is the reliable asset.
         iconUrl: raw?.logo ? `${raw.logo}.webp` : undefined,
       }),
@@ -436,16 +453,25 @@ export async function fetchPokemon(options: SourceOptions = {}, hooks: PokemonFe
   return withPokemonJapan(file, await hooks.extraCards(options))
 }
 
-/** The catalog with more sets and cards appended (Japan's own, say); sets stay newest first. */
+/**
+ * The catalog with more sets and cards appended (Japan's own, say); sets stay
+ * newest first. A set TCGdex lists itself, by code or by name, is not appended
+ * again (`sources/pokemon-classic.ts` fills in for sets it may get later).
+ */
 export function withPokemonJapan(
   file: GameCatalogFile,
   japan: { sets: CatalogSet[]; cards: OverlayCard[] },
 ): GameCatalogFile {
   if (japan.cards.length === 0) return file
-  const sets = [...file.sets, ...japan.sets].sort(
+  const codes = new Set(file.sets.map((set) => set.code))
+  const names = new Set(file.sets.map((set) => set.name))
+  const listed = new Set(
+    japan.sets.filter((set) => codes.has(set.code) || (!set.language && names.has(set.name))).map((set) => set.code),
+  )
+  const sets = [...file.sets, ...japan.sets.filter((set) => !listed.has(set.code))].sort(
     (a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? '') || a.code.localeCompare(b.code),
   )
-  return { ...file, sets, cards: [...file.cards, ...japan.cards] }
+  return { ...file, sets, cards: [...file.cards, ...japan.cards.filter((card) => !listed.has(card.setCode))] }
 }
 
 const REST_URL = 'https://api.tcgdex.net/v2'

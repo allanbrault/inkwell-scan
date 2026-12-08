@@ -147,9 +147,20 @@ function text(value: Literal): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-/** A card file's `variants[]`, in file order; entries without a type are dropped. */
+/** The order a card's plain finishes are listed in: the first is the printing that keeps the card id. */
+const LEGACY_TYPES = ['normal', 'holo', 'reverse'] as const
+
+/**
+ * A card file's `variants[]`, in file order; entries without a type are
+ * dropped. Sword & Shield's first sets still use the older form, an object of
+ * booleans (`{ normal: true, reverse: true, holo: false, firstEdition: false }`).
+ */
 export function pokemonVariants(card: { [key: string]: Literal }): PokemonVariant[] {
   const out: PokemonVariant[] = []
+  if (card.variants && typeof card.variants === 'object' && !Array.isArray(card.variants)) {
+    const legacy = card.variants as { [key: string]: Literal }
+    return LEGACY_TYPES.filter((type) => legacy[type] === true).map((type) => ({ type, stamps: [] }))
+  }
   for (const entry of Array.isArray(card.variants) ? card.variants : []) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
     const record = entry as { [key: string]: Literal }
@@ -235,11 +246,16 @@ export function pokemonCardPrintings(
   return out
 }
 
-/** Database card literals (readTcgdexDatabase) + the catalog -> the printings file. Pure. */
+/**
+ * Database card literals (readTcgdexDatabase) + the catalog -> the printings
+ * file. Pure. `fill`: the printings of cards the database has no variants for
+ * (the XY and Sun & Moon sets), by card id.
+ */
 export function buildPokemonPrintings(
   databaseCards: ReadonlyMap<string, { [key: string]: Literal }>,
   catalog: Pick<GameCatalogFile, 'cards' | 'sets'>,
   fetchedAt = new Date().toISOString(),
+  fill: ReadonlyMap<string, readonly PokemonVariant[]> = new Map(),
 ): { file: PrintingsFile; described: number } {
   const sets: Record<string, PrintingSet> = {}
   for (const set of catalog.sets) sets[set.code] = { name: set.name, ...(set.releaseDate ? { releasedAt: set.releaseDate } : {}) }
@@ -247,8 +263,9 @@ export function buildPokemonPrintings(
   let described = 0
   for (const card of catalog.cards) {
     const literal = databaseCards.get(card.id)
-    const variants = literal ? pokemonVariants(literal) : []
-    if (variants.length > 0) described += 1
+    const known = literal ? pokemonVariants(literal) : []
+    if (known.length > 0) described += 1
+    const variants = known.length > 0 ? known : (fill.get(card.id) ?? [])
     printings.push(...pokemonCardPrintings(card, variants))
   }
   return {
@@ -264,12 +281,28 @@ export function buildPokemonPrintings(
   }
 }
 
-export async function fetchPokemonPrintings(base: GameCatalogFile, options: SourceOptions = {}): Promise<PrintingsFile> {
+/** Printings of the cards the database has no variants for, from another source; a failure is the hook's own to handle. */
+export type PokemonVariantFill = (
+  cardIds: ReadonlySet<string>,
+  base: GameCatalogFile,
+  options: SourceOptions,
+) => Promise<ReadonlyMap<string, readonly PokemonVariant[]>>
+
+export async function fetchPokemonPrintings(
+  base: GameCatalogFile,
+  options: SourceOptions = {},
+  fillVariants?: PokemonVariantFill,
+): Promise<PrintingsFile> {
   const files = await fetchTcgdexDatabaseFiles({ force: options.force })
   if (!files) throw new Error('tcgdex cards-database unavailable and no cached copy')
   const database = readTcgdexDatabase(files)
   if (database.errors.length > 0) warn(`tcgdex cards-database: ${database.errors.length} file(s) unreadable, e.g. ${database.errors[0]}`)
-  const { file, described } = buildPokemonPrintings(database.cards, base)
+  const bare = new Set(
+    base.cards.filter((card) => !pokemonVariants(database.cards.get(card.id) ?? {}).length).map((card) => card.id),
+  )
+  const fill = fillVariants ? await fillVariants(bare, base, options) : undefined
+  if (fill) step(`${fill.size} of ${bare.size} cards without variants in the database were filled in`)
+  const { file, described } = buildPokemonPrintings(database.cards, base, undefined, fill)
   step(`${file.printings.length} printings of ${base.cards.length} cards (${described} with variants in the database)`)
   return file
 }
