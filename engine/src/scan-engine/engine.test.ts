@@ -463,3 +463,70 @@ describe('ScanEngine print choice (which printing is it?)', () => {
     engine.dispose();
   });
 });
+
+describe('checkPrint (the precise check, run in the recognition worker)', () => {
+  const printCheck = { alpha: 25, bSet: 27, qmin: 0.6, gmin: 0.5, autoGuard: 0.5, pStar: 0.97, autoLayouts: ['left'], pAuto: 0.8 };
+  const outcome = { probabilities: [0.1, 0.9], autoIndex: 1, guessIndex: null };
+  const check = { photo: null, references: [null, null], scores: [0.6, 0.62], setNumber: { x: 0, y: 0.9, w: 0.5, h: 0.09 }, layout: 'left' };
+
+  /** A recognizer whose `ready` carries `rule`, answering print_check with `outcome` unless `silent`. */
+  function checkWorkers(rule: unknown, silent = false) {
+    const made: FakeWorker[] = [];
+    const workers: ScanEngineWorkers = {
+      detector: () => new FakeWorker(() => {}) as unknown as Worker,
+      recognizer: (kind) => {
+        const worker = new FakeWorker((message, self) => {
+          if (message.command === 'initialize') self.reply({ type: 'status', status: 'ready', ...(kind === 'embedding' && rule !== undefined ? { printCheck: rule } : {}) });
+          if (message.command === 'print_check' && !silent) self.reply({ type: 'print_check_result', requestId: message.requestId, outcome });
+        });
+        made.push(worker);
+        return worker as unknown as Worker;
+      },
+    };
+    return { workers, made };
+  }
+
+  test('the bank rule is read from ready, and the outcome comes back for its request', async () => {
+    const { workers, made } = checkWorkers(printCheck);
+    const engine = new ScanEngine({ workers, lazyDetector: true });
+    await engine.setGame('pokemon', { recognizer: 'embedding' });
+    expect(engine.printCheckRule?.pAuto).toBe(0.8);
+    expect(await engine.checkPrint(check)).toEqual(outcome as never);
+    const sent = made.at(-1)!.sent.find((m) => m.command === 'print_check')!;
+    expect(sent.check).toEqual(check);
+    expect(typeof sent.requestId).toBe('string');
+    engine.dispose();
+  });
+
+  test('no rule (none, malformed, or the hash matcher): null without asking the worker', async () => {
+    for (const rule of [undefined, { alpha: 1 }]) {
+      const { workers, made } = checkWorkers(rule);
+      const engine = new ScanEngine({ workers, lazyDetector: true });
+      await engine.setGame('pokemon', { recognizer: 'embedding' });
+      expect(engine.printCheckRule).toBeNull();
+      expect(await engine.checkPrint(check)).toBeNull();
+      expect(made.at(-1)!.sent.some((m) => m.command === 'print_check')).toBe(false);
+      engine.dispose();
+    }
+    const { workers } = checkWorkers(printCheck);
+    const engine = new ScanEngine({ workers, lazyDetector: true });
+    await engine.setGame('mtg', { recognizer: 'hash' });
+    expect(engine.printCheckRule).toBeNull();
+    expect(await engine.checkPrint(check)).toBeNull();
+    engine.dispose();
+  });
+
+  test('a check in flight settles null when the worker is replaced or the engine disposed', async () => {
+    const { workers } = checkWorkers(printCheck, true);
+    const engine = new ScanEngine({ workers, lazyDetector: true });
+    await engine.setGame('pokemon', { recognizer: 'embedding' });
+    const replaced = engine.checkPrint(check);
+    await engine.setGame('pokemon', { recognizer: 'hash' });
+    expect(await replaced).toBeNull();
+    await engine.setGame('pokemon', { recognizer: 'embedding' });
+    const disposed = engine.checkPrint(check);
+    engine.dispose();
+    expect(await disposed).toBeNull();
+    expect(await engine.checkPrint(check)).toBeNull();
+  });
+});

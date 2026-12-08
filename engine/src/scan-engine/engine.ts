@@ -34,6 +34,7 @@ import type { BoundingBox, Detection, DetectorExperiments, Point, WorkerOutMessa
 import { createDetectorStats, type DetectorStats } from '../debug-metrics';
 import { isEmbeddingConfirm, type EmbeddingConfirm } from '../embedding-bank';
 import { parsePrintChoiceRule, printChoiceOf, type PrintCandidate, type PrintChoice, type PrintChoiceRule } from '../print-choice';
+import { parsePrintCheckRule, type PrintCheckOutcome, type PrintCheckRequest, type PrintCheckRule } from '../print-check';
 import type { EmbeddingBankVariant } from '../game-assets';
 import { coveredShare } from '../occlusion-mask';
 import type { RecognizerEngine } from '../recognizer-engine';
@@ -127,6 +128,8 @@ export interface Recognition {
   artGroup?: number;
   /** Only under `setPrintChoice`: the prints of that group scored on this read (print-choice.ts). */
   artPeers?: PrintCandidate[];
+  /** The learned recognizer's look that named it: quarter turns counter-clockwise from the upright crop (0 or 2 for a card with corners). */
+  quarterTurns?: number;
 }
 
 export type { PrintCandidate, PrintChoice, PrintChoiceReason, PrintChoiceRule } from '../print-choice';
@@ -189,9 +192,10 @@ export interface ScanOptions {
 }
 
 type RecognizerMessage =
-  | { type: 'status'; status: string; detectionId?: string; success?: boolean; confirm?: unknown; printChoice?: unknown; details?: { reason?: string; stage?: string; message?: string; score?: number; backScore?: number } }
-  | { type: 'recognized_card'; detectionId: string; cardId: string; printId?: string; distance: number; score?: number; margin?: number; backScore?: number; artGroup?: number; artPeers?: unknown }
+  | { type: 'status'; status: string; detectionId?: string; success?: boolean; confirm?: unknown; printChoice?: unknown; printCheck?: unknown; details?: { reason?: string; stage?: string; message?: string; score?: number; backScore?: number } }
+  | { type: 'recognized_card'; detectionId: string; cardId: string; printId?: string; distance: number; score?: number; margin?: number; backScore?: number; artGroup?: number; artPeers?: unknown; quarterTurns?: number }
   | { type: 'error'; message: string; error?: string; detectionId?: string }
+  | { type: 'print_check_result'; requestId: string; outcome: PrintCheckOutcome | null; error?: string }
   | { type: string; detectionId?: string };
 
 /** A worker's artPeers, kept only when every entry is well formed. */
@@ -284,6 +288,11 @@ export class ScanEngine {
   private postedPrintChoice = new Set<string>();
   /** The loaded bank's near-tie rule (from its `ready`). */
   private printChoiceRule: PrintChoiceRule | null = null;
+  /** The loaded bank's precise-check rule (from its `ready`); read it with `printCheckRule`. */
+  private loadedPrintCheck: PrintCheckRule | null = null;
+  /** checkPrint requests in flight, by request id. */
+  private pendingPrintChecks = new Map<string, (outcome: PrintCheckOutcome | null) => void>();
+  private printCheckSeq = 0;
   /** The print preference ranks as maps, for printChoiceOf. */
   private rankMaps = new WeakMap<Record<string, number>, Map<string, number>>();
   private readonly workers: ScanEngineWorkers;
@@ -458,6 +467,40 @@ export class ScanEngine {
     this.recognizer.postMessage({ command: 'set_print_choice', gameId: game, on });
   }
 
+  /**
+   * The loaded bank's precise-check rule (`printCheck`), or null: the bank has
+   * none (or the hash matcher is running), so `checkPrint` answers null and the
+   * user chooses among the printings.
+   */
+  get printCheckRule(): PrintCheckRule | null {
+    return this.recognizerKind === 'embedding' ? this.loadedPrintCheck : null;
+  }
+
+  /**
+   * "Which printing is it?", the precise check (print-check.ts), run in the
+   * recognition worker: the photo of a card waiting for its printing (a
+   * track's crop, upright after `quarterTurns`) against each candidate
+   * printing's catalog picture, in the set-number zone. Resolves to the
+   * outcome (probabilities per candidate, `autoIndex` "Auto", `guessIndex`
+   * "Likely"), or null when the loaded bank has no rule, the hash matcher is
+   * running, or the worker was replaced before it answered.
+   */
+  checkPrint(check: PrintCheckRequest): Promise<PrintCheckOutcome | null> {
+    if (this.disposed || this.recognizerKind !== 'embedding') return Promise.resolve(null);
+    if (check.rule === undefined && !this.loadedPrintCheck) return Promise.resolve(null);
+    const requestId = `print-check-${++this.printCheckSeq}`;
+    return new Promise((resolve) => {
+      this.pendingPrintChecks.set(requestId, resolve);
+      this.recognizer.postMessage({ command: 'print_check', requestId, check });
+    });
+  }
+
+  private settlePrintChecks(): void {
+    const pending = [...this.pendingPrintChecks.values()];
+    this.pendingPrintChecks.clear();
+    for (const settle of pending) settle(null);
+  }
+
   private postPrintPreference(game: string): void {
     // The hash worker names cards, not prints, and has no such command.
     if (this.recognizerKind !== 'embedding') return;
@@ -482,6 +525,8 @@ export class ScanEngine {
     this.tracker.clear();
     this.tracker.confirm = null;
     this.printChoiceRule = null;
+    this.loadedPrintCheck = null;
+    this.settlePrintChecks();
     this.loadedGame = null;
     this.lastInitFailure = null;
     for (const id of [...this.pendingRecognitions.keys()]) this.settleRecognition(id, { cardId: null, failure: 'recognizer_changed' });
@@ -504,13 +549,19 @@ export class ScanEngine {
    * the waiters. `confirm`: the loaded bank's first-name rule, from the
    * worker's `ready` (the hash worker's never carries one).
    */
-  private onInitialized(error: Error | null, confirm: EmbeddingConfirm | null = null, printChoice: PrintChoiceRule | null = null): void {
+  private onInitialized(
+    error: Error | null,
+    confirm: EmbeddingConfirm | null = null,
+    printChoice: PrintChoiceRule | null = null,
+    printCheck: PrintCheckRule | null = null,
+  ): void {
     const finished = this.loadingGame;
     this.loadingGame = null;
     // A failed load leaves the worker without a usable database.
     this.loadedGame = error ? null : finished;
     this.tracker.confirm = error ? null : confirm;
     this.printChoiceRule = error ? null : printChoice;
+    this.loadedPrintCheck = error ? null : printCheck;
     this.lastInitFailure = error && finished ? { game: finished, at: Date.now(), error } : null;
     if (this.game !== null && this.game !== finished) {
       this.initialize(this.game);
@@ -527,7 +578,9 @@ export class ScanEngine {
   private onRecognizerMessage(data: RecognizerMessage): void {
     if (data.type === 'status' && 'status' in data) {
       if (data.status === 'ready') {
-        if (this.loadingGame !== null) this.onInitialized(null, isEmbeddingConfirm(data.confirm) ? data.confirm : null, parsePrintChoiceRule(data.printChoice));
+        if (this.loadingGame !== null) {
+          this.onInitialized(null, isEmbeddingConfirm(data.confirm) ? data.confirm : null, parsePrintChoiceRule(data.printChoice), parsePrintCheckRule(data.printCheck));
+        }
         return;
       }
       if (data.detectionId && (data.status === 'cleaning_failed' || data.status === 'recognition_failed' ||
@@ -540,6 +593,12 @@ export class ScanEngine {
       }
       return;
     }
+    if (data.type === 'print_check_result' && 'requestId' in data) {
+      const settle = this.pendingPrintChecks.get(data.requestId);
+      this.pendingPrintChecks.delete(data.requestId);
+      settle?.(data.outcome ?? null);
+      return;
+    }
     if (data.type === 'recognized_card' && 'cardId' in data) {
       this.settleRecognition(data.detectionId, {
         cardId: data.cardId,
@@ -547,6 +606,7 @@ export class ScanEngine {
         distance: data.distance,
         ...scores(data),
         ...(typeof data.artGroup === 'number' ? { artGroup: data.artGroup } : {}),
+        ...(typeof data.quarterTurns === 'number' ? { quarterTurns: data.quarterTurns } : {}),
         ...this.peersFor(data.artPeers),
       });
       return;
@@ -805,6 +865,7 @@ export class ScanEngine {
     this.detector?.terminate();
     if (this.recognizerKind) this.recognizer.terminate();
     for (const id of [...this.pendingRecognitions.keys()]) this.settleRecognition(id, { cardId: null, failure: 'disposed' });
+    this.settlePrintChecks();
     for (const [timestamp, pending] of this.pendingDetections) {
       clearTimeout(pending.timer);
       pending.resolve([]);

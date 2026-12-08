@@ -41,6 +41,8 @@ export interface RecognitionProposal {
   detectionId: string;
   snapshot: Detection;
   recognizedAt: number;
+  /** The learned recognizer's look that named it (quarter turns counter-clockwise from the upright crop), when it said. */
+  quarterTurns?: number;
 }
 
 interface InflightDispatch {
@@ -108,7 +110,7 @@ export class RecognitionProposalStore {
    * one and read the wrong language off them with full confidence. No OCR at
    * all is the correct answer; `get()` returning null is how that is said.
    */
-  resolve(detectionId: string, cardId: string, now: number): RecognitionProposal | null {
+  resolve(detectionId: string, cardId: string, now: number, quarterTurns?: number): RecognitionProposal | null {
     // Prune first so expiry is a property of the clock, not of whether anyone
     // happened to call pruneInflight: a reply that arrives after the TTL is
     // carrying pixels too old to be worth re-reading.
@@ -126,6 +128,7 @@ export class RecognitionProposalStore {
       detectionId,
       snapshot: entry.detection,
       recognizedAt: now,
+      ...(quarterTurns !== undefined ? { quarterTurns } : {}),
     };
 
     // Delete before set so the Map's insertion order stays "oldest first".

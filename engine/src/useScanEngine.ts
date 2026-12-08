@@ -42,6 +42,7 @@ import { RecognitionProposalStore, type RecognitionProposal } from './recognitio
 import { DEFAULT_SCANNER_PROFILE, type ScannerProfile } from './scanner-profiles';
 import { ScanEngine, type PrintChoice, type PrintChoiceOptions, type ScanRecognition, type ScanTrack, type ScanTuning } from './scan-engine/engine';
 import { SCAN_CORE_WORKERS } from './scan-engine/workers';
+import type { PrintCheckOutcome, PrintCheckRequest } from './print-check';
 import type { DetectionPipelineEntry, RecognitionSubstageState } from './useCardRecognizer';
 
 /** Frames are scaled down to this on their long side: 1080p is scanned as is, 4K at half size. */
@@ -121,6 +122,12 @@ export interface UseScanEngineResult {
   recognizedCards: RecognizedCardEntry[];
   detectionPipeline: Map<string, DetectionPipelineEntry>;
   getRecognitionProposal: (cardId: string, maxAgeMs?: number) => RecognitionProposal | null;
+  /**
+   * "Which printing is it?", the precise check (ScanEngine.checkPrint): the
+   * card's photo against each candidate printing's catalog picture in the
+   * set-number zone. Null when the loaded bank has no `printCheck` rule.
+   */
+  checkPrint: (check: PrintCheckRequest) => Promise<PrintCheckOutcome | null>;
   /** The recognizer running (null until the bank probe answers), and the bank it reads. */
   recognizer: RecognizerEngine | null;
   bankVariant: EmbeddingBankVariant | null;
@@ -421,7 +428,7 @@ export function useScanEngine(
           // answer is the voted one, so a lost challenger never lends its pixels.
           if (named === voted) {
             proposalsRef.current.recordDispatch(recognition.detection, now);
-            proposalsRef.current.resolve(recognition.detection.id, reported ?? named, now);
+            proposalsRef.current.resolve(recognition.detection.id, reported ?? named, now, recognition.quarterTurns);
           }
         }
         if (isAllowed(reported) && named === voted) {
@@ -578,6 +585,11 @@ export function useScanEngine(
     scanTimesRef.current = [];
   }, [enabled]);
 
+  const checkPrint = useCallback(
+    (check: PrintCheckRequest) => (engine ? engine.checkPrint(check) : Promise.resolve(null)),
+    [engine],
+  );
+
   const getRecognitionProposal = useCallback(
     (cardId: string, maxAgeMs = 5000) => proposalsRef.current.get(cardId, maxAgeMs, Date.now()),
     [],
@@ -595,6 +607,7 @@ export function useScanEngine(
     recognizedCards,
     detectionPipeline,
     getRecognitionProposal,
+    checkPrint,
     recognizer,
     bankVariant: bank ?? null,
     isReady,

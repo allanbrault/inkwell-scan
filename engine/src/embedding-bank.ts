@@ -90,6 +90,17 @@
  *                  cannot read is ignored (embeddingPrintChoice), never an
  *                  error; `source` is provenance.
  *
+ * A fifth optional key drives the precise check that follows (print-check.ts):
+ *
+ *   printCheck     {scorer: "ncc-luma", zone: "setNumber", alpha, bSet, qmin,
+ *                  gmin, minTiles?, autoGuard, pStar, autoLayouts?, tempered?,
+ *                  pGuess?, unconfirmedCap?, pAuto?, autoMargin?, source?}:
+ *                  the fitted constants that turn the photo's set-number
+ *                  evidence and the recognizer's scores into a probability per
+ *                  printing, and when the scanner may file one by itself.
+ *                  Absent: the check is off for the game (the user chooses).
+ *                  Lenient like `printChoice` (embeddingPrintCheck).
+ *
  * The native ports' readers (EmbeddingBank.swift `printChoice`,
  * EmbeddingBank.kt `printChoice`) parse it with the same rule, pinned by the
  * shared fixture's `meta` cases.
@@ -104,6 +115,7 @@
  */
 
 import { artPeersFromScores, parsePrintChoiceRule, rowsByGroup, type PrintCandidate, type PrintChoiceRule } from './print-choice'
+import { parsePrintCheckRule, type PrintCheckRule } from './print-check/model'
 
 export const EMBEDDING_BANK_MAGIC = 'IWEB'
 export const EMBEDDING_BANK_VERSION = 2
@@ -129,6 +141,8 @@ export interface EmbeddingBankMeta {
   confirm?: unknown
   /** The "which printing" near-tie rule, as written (read it with embeddingPrintChoice). See the header. */
   printChoice?: unknown
+  /** The precise check's rule, as written (read it with embeddingPrintCheck). See the header. */
+  printCheck?: unknown
   [key: string]: unknown
 }
 
@@ -417,6 +431,11 @@ export function embeddingConfirm(bank: Pick<EmbeddingBank, 'meta'>): EmbeddingCo
 /** The bank's "which printing" near-tie rule, or null (none, or one this reader cannot read: the feature is inactive for the game). */
 export function embeddingPrintChoice(bank: Pick<EmbeddingBank, 'meta'>): PrintChoiceRule | null {
   return parsePrintChoiceRule(bank.meta.printChoice)
+}
+
+/** The bank's precise-check rule (`printCheck`), or null (none, or one this reader cannot read: the check is off for the game). */
+export function embeddingPrintCheck(bank: Pick<EmbeddingBank, 'meta'>): PrintCheckRule | null {
+  return parsePrintCheckRule(bank.meta.printCheck)
 }
 
 /** The same-picture group of a bank row (`artGroups`, else `groups`), what the vote's first-name run agrees on. */

@@ -10,6 +10,7 @@ import {
   embeddingArtGroup,
   embeddingConfirm,
   embeddingCropMode,
+  embeddingPrintCheck,
   embeddingPrintChoice,
   embeddingRotationRetry,
   matchEmbedding,
@@ -23,6 +24,15 @@ import { embeddingModelName, getCardEmbeddingBankPath, type EmbeddingBankVariant
 import { paintOccluded } from '../occlusion-mask';
 import { CARD_PROCESSING_CONSTANTS, processCardImage, warpQuadToCard } from '../opencv-card-processing';
 import { toOrderedQuad } from '../pose-quad';
+import {
+  buildReferenceGroup,
+  parsePrintCheckRule,
+  runPrintCheck,
+  type PrintCheckRequest,
+  type ReferenceGroup,
+} from '../print-check';
+import { workChannels } from '../print-check/imaging';
+import { rectifyForPrintCheck, toPrintCheckWork } from '../print-check/opencv';
 
 /**
  * The learned card recognizer: a drop-in sibling of cardRecognitionWorker.ts
@@ -34,9 +44,13 @@ import { toOrderedQuad } from '../pose-quad';
  *        { command: 'process_detection', detection }
  *        { command: 'set_print_preference', gameId, ranks }  ranks: { printId: rank } or null
  *        { command: 'set_print_choice', gameId, on }       on: post artPeers for that game's reads
- *   out  { type: 'status', status: 'ready', confirm, printChoice }  once the bank and model are loaded
+ *        { command: 'print_check', requestId, check }       the precise check (print-check.ts), see PrintCheckRequest
+ *   out  { type: 'status', status: 'ready', confirm, printChoice, printCheck }  once the bank and model are loaded
  *            confirm: the bank's first-name rule for the vote (embedding-bank.ts), or null
  *            printChoice: the bank's "which printing" near-tie rule (print-choice.ts), or null
+ *            printCheck: the bank's precise-check rule (print-check.ts), or null
+ *        { type: 'print_check_result', requestId, outcome, error? }
+ *            outcome: PrintCheckOutcome, or null (no rule for the loaded bank, or the check failed: error)
  *        { type: 'recognized_card', detectionId, cardId, distance, score, margin, artGroup, artPeers? }
  *            artGroup: the matched row's same-picture group, what the vote's run agrees on
  *            cardId / printId: the print preference's pick of that group (preferredPrint)
@@ -91,7 +105,10 @@ const CARD_WIDTH = CARD_PROCESSING_CONSTANTS.TARGET_WIDTH;
 const CARD_HEIGHT = CARD_PROCESSING_CONSTANTS.TARGET_HEIGHT;
 
 interface EmbeddingWorkerMessage {
-  command: 'initialize' | 'process_detection' | 'set_print_preference' | 'set_print_choice' | 'terminate';
+  command: 'initialize' | 'process_detection' | 'set_print_preference' | 'set_print_choice' | 'print_check' | 'terminate';
+  /** print_check: echoed in its result. */
+  requestId?: string;
+  check?: PrintCheckRequest;
   gameId?: string;
   /** set_print_preference: rank per print id (lower first), or null to name the matched print. */
   ranks?: Record<string, number> | null;
@@ -180,6 +197,7 @@ async function initialize(gameId: string, variant: EmbeddingBankVariant = 'train
       status: 'ready',
       confirm: embeddingConfirm(loaded),
       printChoice: embeddingPrintChoice(loaded),
+      printCheck: embeddingPrintCheck(loaded),
       details: `Embedding bank (${loaded.count} prints, ${embeddingCropMode(loaded)} crop${embeddingRotationRetry(loaded) ? ', quarter-turn retry' : ''}, ${backs.length} card back${backs.length === 1 ? '' : 's'}) and ${modelName} loaded for ${gameId}`,
       performance: {
         totalInitTime: performance.now() - started,
@@ -268,6 +286,43 @@ function resizeToCard(image: RGBAImage): ImageData {
     resized.delete();
     source.delete();
   }
+}
+
+/** The last reference groups built, by candidate set (a group costs most of a check). */
+const printCheckGroups = new Map<string, ReferenceGroup>();
+const PRINT_CHECK_GROUP_CACHE = 4;
+
+function printCheck(requestId: string, check: PrintCheckRequest): void {
+  const rule = check.rule !== undefined ? parsePrintCheckRule(check.rule) : bank ? embeddingPrintCheck(bank) : null;
+  if (!rule) {
+    ctx.postMessage({ type: 'print_check_result', requestId, outcome: null });
+    return;
+  }
+  let turns = (((check.quarterTurns ?? 0) % 4) + 4) % 4;
+  let photo = check.photo ?? null;
+  if (!photo && check.detection?.quad) {
+    photo = rectifyForPrintCheck(cv, check.detection.imageData, check.detection.quad, turns);
+    turns = 0;
+  }
+  for (let turn = 0; photo && turn < turns; turn++) photo = rotate90ccw(photo);
+  const references = check.references.map((r) => (r ? toPrintCheckWork(cv, r) : null));
+  const complete = references.length >= 2 && references.every((r) => r !== null);
+  const key = complete && check.candidates?.length === references.length ? check.candidates.join('\n') : null;
+  let group = key ? printCheckGroups.get(key) : undefined;
+  if (complete && !group) {
+    group = buildReferenceGroup((references as RGBAImage[]).map(workChannels));
+    if (key) {
+      printCheckGroups.set(key, group);
+      if (printCheckGroups.size > PRINT_CHECK_GROUP_CACHE) printCheckGroups.delete(printCheckGroups.keys().next().value!);
+    }
+  }
+  const started = performance.now();
+  const outcome = runPrintCheck(
+    { references, photo: photo ? toPrintCheckWork(cv, photo) : null, scores: check.scores, setNumber: check.setNumber, layout: check.layout },
+    rule,
+    group,
+  );
+  ctx.postMessage({ type: 'print_check_result', requestId, outcome, performance: { duration: performance.now() - started } });
 }
 
 /** A card turned a quarter counter-clockwise and squashed back to 240x334 (no corners to re-warp from). */
@@ -559,6 +614,16 @@ ctx.addEventListener('message', async (event: MessageEvent<EmbeddingWorkerMessag
         if (message.gameId) {
           if (message.on) printChoiceGames.add(message.gameId);
           else printChoiceGames.delete(message.gameId);
+        }
+        break;
+      case 'print_check':
+        if (message.requestId && message.check) {
+          try {
+            await waitForOpenCV();
+            printCheck(message.requestId, message.check);
+          } catch (error) {
+            ctx.postMessage({ type: 'print_check_result', requestId: message.requestId, outcome: null, error: error instanceof Error ? error.message : String(error) });
+          }
         }
         break;
       case 'terminate':
