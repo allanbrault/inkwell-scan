@@ -516,6 +516,38 @@ describe('checkPrint (the precise check, run in the recognition worker)', () => 
     engine.dispose();
   });
 
+  test('a request carrying its own rule is sent even when the bank has none', async () => {
+    const { workers, made } = checkWorkers(undefined);
+    const engine = new ScanEngine({ workers, lazyDetector: true });
+    await engine.setGame('pokemon', { recognizer: 'embedding' });
+    expect(engine.printCheckRule).toBeNull();
+    expect(await engine.checkPrint({ ...check, rule: printCheck })).toEqual(outcome as never);
+    expect((made.at(-1)!.sent.find((m) => m.command === 'print_check')!.check as { rule: unknown }).rule).toEqual(printCheck);
+    engine.dispose();
+  });
+
+  test('the look that named a card (quarterTurns) reaches recognize() and scan()', async () => {
+    const workers: ScanEngineWorkers = {
+      detector: () => new FakeWorker((message, worker) => {
+        if (message.command === 'load_model') worker.reply({ type: 'status', status: 'model_loaded', backend: 'wasm' });
+        if (message.command === 'process_frame') worker.reply({ type: 'detections', detections: [detection('a', 10)], timestamp: message.timestamp });
+      }) as unknown as Worker,
+      recognizer: () => new FakeWorker((message, self) => {
+        if (message.command === 'initialize') self.reply({ type: 'status', status: 'ready' });
+        if (message.command === 'process_detection') {
+          const sent = message.detection as Detection;
+          self.reply({ type: 'recognized_card', detectionId: sent.id, cardId: 'card-a', printId: 'card-a', distance: 0.1, score: 0.9, quarterTurns: 2 });
+        }
+      }) as unknown as Worker,
+    };
+    const engine = new ScanEngine({ workers });
+    await engine.setGame('pokemon', { recognizer: 'embedding' });
+    expect((await engine.recognize(detection('x', 10))).quarterTurns).toBe(2);
+    const result = await engine.scan(frame(), 640, 480);
+    expect(result.recognitions.map((r) => r.quarterTurns)).toEqual([2]);
+    engine.dispose();
+  });
+
   test('a check in flight settles null when the worker is replaced or the engine disposed', async () => {
     const { workers } = checkWorkers(printCheck, true);
     const engine = new ScanEngine({ workers, lazyDetector: true });

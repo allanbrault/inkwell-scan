@@ -70,13 +70,13 @@ Usage examples, with React and without, are in the [repository README](../README
 
 ## Which printing: the precise check
 
-A reprint often shows the same picture as the original, so the recognizer cannot tell the printings apart: with `setPrintChoice` on, such a track carries a `printChoice` with its candidate printings and the recognizer's mean score for each. The precise check then looks at a sub-section of the card, the set symbol and collector number:
+A reprint often shows the same picture as the original, so the recognizer cannot tell the printings apart: with `setPrintChoice` on, such a track carries a `printChoice` with its candidate printings and the recognizer's mean score for each. A bank without a `printChoice` rule in its metadata (any bank you build yourself, unless you add one) only does that with `setPrintChoice(game, true, { alwaysAsk: true })`: every printing of the picture is then a candidate. The precise check then looks at a sub-section of the card, the set symbol and collector number:
 
 1. Every candidate's catalog picture is aligned into the first one's frame, and for each pair of printings the pixels where they differ become a mask.
 2. The photo of the scanned card is aligned to them (outside those masks), and each 24 px cell under a mask scores the photo against each candidate. The cells inside the set-number zone (`src/card-zones.ts`) are the evidence.
 3. The bank's `printCheck` rule turns the evidence, the alignment quality and the recognizer's scores into one probability per printing. The shown top is the decision: at or above `pAuto` the scanner files that printing ("Auto"), from `pGuess` up it is the likely printing ("Likely"), below it the user chooses among the printings, ranked. The recognizer alone never files "Auto": without set-number evidence, or when the set number does not clearly name the top (`autoMargin`), the top is capped at `unconfirmedCap`.
 
-It runs in the embedding worker (about 100-200 ms for two or three candidates). From the React hook:
+It runs in the embedding worker, off the main thread: a few hundred milliseconds for two or three candidates, most of it aligning the catalog pictures, which the worker keeps for the last few candidate sets (`candidates`). From the React hook:
 
 ```ts
 const { checkPrint, getRecognitionProposal } = useScanEngine(/* ... */)

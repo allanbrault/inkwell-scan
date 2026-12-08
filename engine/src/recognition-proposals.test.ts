@@ -29,6 +29,15 @@ const makeDetection = (id: string): Detection =>
   }) satisfies Detection;
 
 describe('RecognitionProposalStore', () => {
+  test('the look that named the card (quarterTurns) is kept on the proposal', () => {
+    const store = new RecognitionProposalStore();
+    store.recordDispatch(makeDetection('det-1'), 0);
+    expect(store.resolve('det-1', 'card-a', 10, 2)!.quarterTurns).toBe(2);
+    expect(store.get('card-a', 5000, 20)!.quarterTurns).toBe(2);
+    store.recordDispatch(makeDetection('det-2'), 30);
+    expect('quarterTurns' in store.resolve('det-2', 'card-b', 40)!).toBe(false);
+  });
+
   test('dispatch → resolve → get returns the SAME detection object reference', () => {
     const store = new RecognitionProposalStore();
     const detection = makeDetection('det-1');

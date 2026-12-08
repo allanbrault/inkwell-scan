@@ -28,8 +28,9 @@
  * the embedding worker's `print_check` message does it for you).
  *
  * The same algorithm runs in the native scanners, pinned by the same shared
- * fixtures (print-check.test.ts). CPU-bound (~100-200 ms for two or three
- * candidates): run it in a worker, never on the main thread.
+ * fixtures (print-check.test.ts). CPU-bound (a few hundred ms for two or three
+ * candidates, most of it building the reference group): run it in a worker,
+ * never on the main thread.
  */
 import type { CardZoneRect } from './card-zones'
 import { buildReferenceGroup, printCheckEvidence, type PrintCheckZone, type ReferenceGroup } from './print-check/group'
